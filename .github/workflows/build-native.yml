@@ -1,4 +1,4 @@
-name: build-rysound
+name: build-rysound-validation
 on:
   workflow_dispatch:
   push:

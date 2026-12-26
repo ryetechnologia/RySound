@@ -236,6 +236,10 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                 return -EINVAL;
             if (instance->processing.test_and_set(std::memory_order_acquire))
                 return -EBUSY;
+            if (!instance->configured.load(std::memory_order_acquire)) {
+                instance->processing.clear(std::memory_order_release);
+                return -ENOSYS;
+            }
             std::memcpy(reply_data, &instance->config, sizeof(effect_config_t));
             *reply_size = sizeof(effect_config_t);
             instance->processing.clear(std::memory_order_release);

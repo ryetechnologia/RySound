@@ -64,7 +64,7 @@ if "reply_status(reply_size, reply_data" in deferred_block:
 commit_start = src.index("case EFFECT_CMD_SET_PARAM_COMMIT:")
 commit_end = src.index("case EFFECT_CMD_GET_PARAM:", commit_start)
 commit_block = src[commit_start:commit_end]
-for token in ["command_size != 0", "rysound_state_set_params", "rysound_state_get_params"]:
+for token in ["command_size != 0", "const bool no_reply", "reply_size == nullptr || *reply_size == 0", "rysound_state_set_params", "rysound_state_get_params"]:
     if token not in commit_block:
         raise SystemExit(f"SET_PARAM_COMMIT missing transactional contract: {token}")
 get_start = src.index("case EFFECT_CMD_GET_PARAM:")

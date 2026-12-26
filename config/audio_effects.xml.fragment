@@ -4,9 +4,10 @@ Do NOT replace a device's audio_effects.xml with this fragment.
 Merge the library and effect entries into the existing device configuration
 after checking its schema/version and vendor library search path.
 The implementation is not activated by the root module automatically.
+The AOSP Android.mk target builds this exact library filename.
 -->
 <libraries>
-    <library name="rysound" path="libsounduniversal_effect.so"/>
+    <library name="rysound" path="libeffect_rysound.so"/>
 </libraries>
 <effects>
     <effect name="RySound" library="rysound"

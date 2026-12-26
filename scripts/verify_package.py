@@ -12,6 +12,8 @@ required = {
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
     "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
     "tools/collect_audio_device_diagnostics.sh",
+    "system/vendor/lib64/soundfx/libeffect_rysound.so",
+    "system/vendor/lib/soundfx/libeffect_rysound.so",
 }
 
 
@@ -68,7 +70,9 @@ with zipfile.ZipFile(archive) as zf:
             raise SystemExit(f"invalid encoding or CRLF line endings: {script}")
     for binary in ("bin/rysoundd_arm64", "bin/rysoundd_arm",
                    "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
-                   "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so"):
+                   "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
+                   "system/vendor/lib64/soundfx/libeffect_rysound.so",
+                   "system/vendor/lib/soundfx/libeffect_rysound.so"):
         if not zf.read(binary).startswith(b"\x7fELF"):
             raise SystemExit(f"not an ELF binary: {binary}")
     validate_config(zf.read("config/default.json"))

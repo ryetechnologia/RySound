@@ -133,6 +133,7 @@ int main() {
     config.outputCfg.accessMode = EFFECT_BUFFER_ACCESS_WRITE;
     assert(command_status(handle, EFFECT_CMD_SET_CONFIG, sizeof(config), &config) == 0);
     assert(command_status(handle, EFFECT_CMD_ENABLE) == 0);
+    assert(command_status(handle, EFFECT_CMD_SET_CONFIG, sizeof(config), &config) == -EBUSY);
     float input_samples[4] = {0.1f, -0.1f, 0.2f, -0.2f};
     float output_samples[4] = {};
     audio_buffer_t input{};
@@ -146,6 +147,20 @@ int main() {
     assert(output_samples[3] < input_samples[3]);
     assert(command_status(handle, EFFECT_CMD_DISABLE) == 0);
     assert((*handle)->process(handle, &input, &output) == -ENODATA);
+
+    // Exercise the fixed per-instance scratch path for PCM16 as well.
+    config.inputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
+    config.outputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
+    assert(command_status(handle, EFFECT_CMD_SET_CONFIG, sizeof(config), &config) == 0);
+    assert(command_status(handle, EFFECT_CMD_ENABLE) == 0);
+    int16_t pcm_input[4] = {1638, -1638, 3276, -3276};
+    int16_t pcm_output[4] = {};
+    input.raw = pcm_input;
+    output.raw = pcm_output;
+    assert((*handle)->process(handle, &input, &output) == 0);
+    assert(pcm_output[0] > pcm_input[0]);
+    assert(pcm_output[3] < pcm_input[3]);
+    assert(command_status(handle, EFFECT_CMD_DISABLE) == 0);
 
     assert(AELI.release_effect(handle) == 0);
     return 0;

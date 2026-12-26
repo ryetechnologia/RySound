@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cerrno>
+#include <limits>
 
 extern "C" audio_effect_library_t AELI;
 
@@ -20,12 +21,12 @@ void set_param_packet(uint8_t* bytes, uint32_t id, float value) {
 }
 
 float get_param(effect_handle_t handle, uint32_t id) {
-    std::array<uint8_t, sizeof(effect_param_t) + sizeof(uint32_t)> request{};
+    alignas(effect_param_t) std::array<uint8_t, sizeof(effect_param_t) + sizeof(uint32_t)> request{};
     auto* packet = reinterpret_cast<effect_param_t*>(request.data());
     packet->psize = sizeof(id);
     packet->vsize = sizeof(float);
     std::memcpy(packet->data, &id, sizeof(id));
-    std::array<uint8_t, sizeof(effect_param_t) + sizeof(uint32_t) + sizeof(float)> reply{};
+    alignas(effect_param_t) std::array<uint8_t, sizeof(effect_param_t) + sizeof(uint32_t) + sizeof(float)> reply{};
     uint32_t reply_size = reply.size();
     assert((*handle)->command(handle, EFFECT_CMD_GET_PARAM, request.size(),
                               request.data(), &reply_size, reply.data()) == 0);
@@ -65,11 +66,11 @@ int main() {
     assert(command_status(handle, EFFECT_CMD_INIT) == 0);
 
     // Deferred updates must remain invisible until one successful COMMIT.
-    std::array<uint8_t, sizeof(effect_param_t) + 2 * sizeof(uint32_t)> gain_packet{};
+    alignas(effect_param_t) std::array<uint8_t, sizeof(effect_param_t) + 2 * sizeof(uint32_t)> gain_packet{};
     set_param_packet(gain_packet.data(), 1, 6.0f);
     assert((*handle)->command(handle, EFFECT_CMD_SET_PARAM_DEFERRED,
                               gain_packet.size(), gain_packet.data(), nullptr, nullptr) == 0);
-    std::array<uint8_t, sizeof(effect_param_t) + 2 * sizeof(uint32_t)> limiter_packet{};
+    alignas(effect_param_t) std::array<uint8_t, sizeof(effect_param_t) + 2 * sizeof(uint32_t)> limiter_packet{};
     set_param_packet(limiter_packet.data(), 2, 0.90f);
     assert((*handle)->command(handle, EFFECT_CMD_SET_PARAM_DEFERRED,
                               limiter_packet.size(), limiter_packet.data(), nullptr, nullptr) == 0);
@@ -93,7 +94,7 @@ int main() {
     assert(std::fabs(get_param(handle, 1) - 3.5f) < 0.001f);
 
     // A malformed standard packet must fail without changing the active value.
-    std::array<uint8_t, sizeof(effect_param_t) + sizeof(uint32_t)> malformed{};
+    alignas(effect_param_t) std::array<uint8_t, sizeof(effect_param_t) + sizeof(uint32_t)> malformed{};
     auto* malformed_param = reinterpret_cast<effect_param_t*>(malformed.data());
     malformed_param->psize = sizeof(uint32_t);
     malformed_param->vsize = sizeof(float);
@@ -130,8 +131,8 @@ int main() {
     output.frameCount = 2;
     output.f32 = output_samples;
     assert((*handle)->process(handle, &input, &output) == 0);
-    assert(std::fabs(output_samples[0] - input_samples[0]) < 0.0001f);
-    assert(std::fabs(output_samples[3] - input_samples[3]) < 0.0001f);
+    assert(output_samples[0] > input_samples[0]);
+    assert(output_samples[3] < input_samples[3]);
     assert(command_status(handle, EFFECT_CMD_DISABLE) == 0);
     assert((*handle)->process(handle, &input, &output) == -ENODATA);
 

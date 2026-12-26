@@ -1,33 +1,35 @@
 # AOSP legacy AudioEffect integration
 
-RySound now includes a legacy AudioEffect adapter and an AOSP make target. This is a **ROM-integrator build**, not a universal root-side installer.
+The legacy adapter is a ROM-integrator build target, not a universal root-side installer.
 
 ## Build
 
-From an initialized AOSP/ROM source tree, place this repository under a path visible to the build and include the module from the product/device make configuration. The target is:
+Use an initialized AOSP/ROM source tree matching the target device and Android release. From the source-tree root:
 
 ```sh
 mmm path/to/RySound/native_effect
 ```
 
-The output module is `libeffect_rysound.so` in the vendor `soundfx` module directory. The target requires the matching platform's `hardware/libhardware` and `system/media/audio` headers. Android 10–17 platform forks may change effect ABI and policy schema; build against the exact target tree.
+The target builds `libeffect_rysound.so` using the matching `hardware/libhardware` and `system/media/audio` headers. Android 10–17 forks can differ in effect ABI and policy schema; never treat a build for one ROM as portable to another.
 
 ## Registration
 
-Do not replace the device's existing `audio_effects.xml`. Merge the library/effect declarations from `config/audio_effects.xml.fragment` into the active device configuration only after checking its schema and vendor library search path. The UUID is:
+Do not replace the device's existing `audio_effects.xml`. Merge the declarations in `config/audio_effects.xml.fragment` only after confirming the schema version, library path, effect UUID, and attachment mechanism used by the target ROM.
 
-`9e4d6b20-7c31-4a91-a4d8-5259534e4401`
+The effect is not automatically attached to every playback session. Audio policy must explicitly expose/attach it.
 
-The effect is not automatically attached to every playback session. The product's audio policy must explicitly expose/attach it using the schema supported by that Android release and device.
+## Runtime boundary
 
-## Safety and compatibility
+The generic root ZIP ships the portable DSP core and Rust control/WebUI daemon. It does not ship a prebuilt legacy adapter because compiling it requires private/platform headers from the exact ROM. It does not edit vendor/system partitions, audio policy, or SELinux policy.
 
-- The root ZIP intentionally stages the DSP core only. It does not copy libraries into vendor partitions, edit audio policy, restart audioserver, or change SELinux policy.
-- Do not install a library built against a different ROM's effect ABI.
+The old shared-state file bridge was removed. A root daemon's copy of a shared library has independent process memory from the audio server's loaded copy, and a generic root module cannot assume permission to create/read a shared file under `/data/misc/audio`. The current WebUI persists profile settings but does not claim to change live playback.
+
+The legacy adapter accepts parameters through the legacy effect command interface, but a separate supported control channel is still required to connect WebUI settings to the audio-server instance. AIDL provider/control integration remains the final planned stage after the legacy adapter has been platform-built and validated.
+
+## Safety
+
+- Do not copy a library built against a different ROM into `/vendor/lib/soundfx`.
 - Do not force-load the effect by replacing vendor libraries or editing system files blindly.
-- Test on a userdebug/engineering build first, with recovery/boot backup available.
-- A successful host/NDK build does not prove AudioFlinger integration or audible effect operation.
-
-## Current limits
-
-This target covers the legacy effect-library interface only. It does not implement the Android 14+ AIDL Effects HAL. AIDL remains a separate final integration task. No physical-device playback validation is claimed.
+- Do not disable SELinux or add broad file permissions.
+- Test on a userdebug/engineering build with a recoverable backup.
+- A successful host/NDK build does not prove AudioFlinger integration or audible processing.

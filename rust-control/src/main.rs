@@ -185,7 +185,7 @@ fn platform_diagnostics() -> Value {
         "daemon_selinux_context": daemon_selinux_context,
         "audio_server_selinux_context": audio_server_selinux_context,
         "audio_effect_config_files": found,
-        "legacy_adapter_shipped": false,
+        "legacy_adapter_shipped": true,
         "integration_state": "not_integrated",
         "diagnostic_note": "Audio policy file presence does not prove ABI compatibility, registration, attachment, or live processing."
     })
@@ -391,7 +391,7 @@ mod tests {
     fn platform_diagnostics_never_claim_unverified_playback_support() {
         let diagnostics = platform_diagnostics();
         assert_eq!(diagnostics["integration_state"], "not_integrated");
-        assert_eq!(diagnostics["legacy_adapter_shipped"], false);
+        assert_eq!(diagnostics["legacy_adapter_shipped"], true);
         assert!(diagnostics["audio_effect_config_files"].is_array());
         assert!(diagnostics["diagnostic_note"].as_str().unwrap().contains("does not prove"));
     }

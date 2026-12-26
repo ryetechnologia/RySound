@@ -48,7 +48,7 @@ for token in required_header:
     if token not in header:
         raise SystemExit(f"engine header missing state API: {token}")
 
-deferred_start = src.index("case EFFECT_CMD_SET_PARAM:\\n        case EFFECT_CMD_SET_PARAM_DEFERRED:")
+deferred_start = src.index("case EFFECT_CMD_SET_PARAM:\n        case EFFECT_CMD_SET_PARAM_DEFERRED:")
 deferred_end = src.index("case EFFECT_CMD_SET_PARAM_COMMIT:", deferred_start)
 deferred_block = src[deferred_start:deferred_end]
 if "reply_status(reply_size, reply_data" in deferred_block:

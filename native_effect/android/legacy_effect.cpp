@@ -92,8 +92,9 @@ int32_t effect_process(effect_handle_t self, audio_buffer_t* input,
     }
 
     if (instance->format == AUDIO_FORMAT_PCM_16_BIT) {
-        if (samples > instance->scratch.capacity()) return -EINVAL;
-        instance->scratch.resize(samples); // Capacity is reserved off the audio thread.
+        if (samples > instance->scratch.size()) return -EINVAL;
+        // The vector is fully sized during SET_CONFIG; no allocation or resize
+        // is permitted on the real-time audio callback.
         const auto* source = static_cast<const int16_t*>(input->raw);
         auto* destination = static_cast<int16_t*>(output->raw);
         for (size_t i = 0; i < samples; ++i)
@@ -152,7 +153,7 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
 
             try {
                 std::vector<float> new_scratch;
-                new_scratch.reserve(static_cast<size_t>(kMaxFrames) * input_channels);
+                new_scratch.resize(static_cast<size_t>(kMaxFrames) * input_channels);
                 instance->scratch.swap(new_scratch);
             } catch (const std::bad_alloc&) {
                 return reply_status(reply_size, reply_data, -ENOMEM);

@@ -24,7 +24,7 @@ required_api = [
     "audio_channel_count_from_in_mask", "audio_channel_count_from_out_mask",
     "descriptor.type = kTypeUuid", "descriptor.uuid = kUuid", "EFFECT_FLAG_INSERT_ANY",
     "std::atomic<bool> configured", "std::atomic<bool> enabled",
-    "std::array<float", "Fixed-capacity storage avoids reallocating", "processing.test_and_set", "audio_config_bits", "ProcessGuard",
+    "std::array<float", "Fixed-capacity storage avoids reallocating", "processing.test_and_set", "config_access.test_and_set", "audio_config_bits", "ProcessGuard",
     "std::memory_order_acquire",
     "rysound_state_process", "rysound_state_set_gain", "rysound_state_set_params", "rysound_state_get_params",
     "case EFFECT_CMD_SET_PARAM", "case EFFECT_CMD_SET_PARAM_DEFERRED",

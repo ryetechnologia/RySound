@@ -15,6 +15,7 @@ REQUIRED = {
     "bin/rysoundd_arm64", "bin/rysoundd_arm",
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
     "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
+    "tools/collect_audio_device_diagnostics.sh",
 }
 VALID_CONFIG = {
     "schema": 1,
@@ -40,6 +41,7 @@ def make_archive(path, mutate=None):
         "lib/sounduniversal_arm.so": b"\x7fELFarm",
         "lib/effect_rysound_arm64.so": b"\x7fELFarm64",
         "lib/effect_rysound_arm.so": b"\x7fELFarm",
+        "tools/collect_audio_device_diagnostics.sh": b"#!/system/bin/sh\n",
     }
     extra = []
     if mutate:

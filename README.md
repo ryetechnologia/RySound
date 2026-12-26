@@ -1,10 +1,10 @@
-# RySound Universal — Rust WebUI preview
+# RySound Universal — Rust WebUI preview v1.4.1
 
 RySound is an Android root module with a lightweight Rust HTTP control service and a browser-based WebUI. It does not include an Android application, APK, or launcher.
 
 ## Included
 - Rust control daemon for ARM64 and ARMv7 Android.
-- Loopback-only HTTP listener at `127.0.0.1:8765`.
+- Loopback-only HTTP listener at `127.0.0.1:8765`, with an eight-client concurrency ceiling.
 - WebUI with profile selection, preamp gain, limiter ceiling, status display, and persistent settings.
 - Portable DSP core with bounded gain, finite-value sanitization, and a soft-knee output ceiling.
 - A 20-byte versioned shared-state record written by Rust and mapped read-only by the legacy AudioEffect adapter; the real-time callback reads it without file I/O or mutexes.
@@ -23,7 +23,7 @@ The Rust service persists profile settings and writes the shared parameter recor
 
 This is a **bridge implementation, not proof of active playback processing**. The adapter has not yet been compiled against a target ROM's exact platform headers, loaded by its audio effects factory, or tested for SELinux access to the shared record. The device's active audio-effects configuration must also register and attach the effect. The UI therefore reports `playback_hook_active=false` until those device-specific gates are verified.
 
-AIDL remains the final integration phase after legacy effect validation.
+The v1.4.1 preview also bounds concurrent local HTTP clients to eight, preventing unbounded request-thread growth. AIDL remains the final integration phase after legacy effect validation.
 
 ## Tests
 ```sh

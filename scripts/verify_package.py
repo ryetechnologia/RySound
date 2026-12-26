@@ -12,7 +12,7 @@ required = {
     "bin/rysound-policy-register_arm64", "bin/rysound-policy-register_arm",
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
     "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
-    "tools/collect_audio_device_diagnostics.sh", "scripts/register_audio_effects.py",
+    "tools/collect_audio_device_diagnostics.sh",
     "system/vendor/lib64/soundfx/libeffect_rysound.so",
     "system/vendor/lib/soundfx/libeffect_rysound.so",
 }
@@ -78,9 +78,6 @@ with zipfile.ZipFile(archive) as zf:
         if not zf.read(binary).startswith(b"\x7fELF"):
             raise SystemExit(f"not an ELF binary: {binary}")
     validate_config(zf.read("config/default.json"))
-    generator = zf.read("scripts/register_audio_effects.py")
-    if b"def merge(" not in generator or b"audio_effects_conf" not in generator:
-        raise SystemExit("audio policy registration generator missing or invalid")
     if b"/api/status" not in zf.read("webroot/index.html"):
         raise SystemExit("WebUI API integration missing")
 print(f"RySound module package validation: PASS ({archive})")

@@ -33,6 +33,10 @@ jobs:
           sh -n uninstall.sh
       - name: Rust host unit tests
         run: cargo test --manifest-path rust-control/Cargo.toml
+      - name: Rust daemon HTTP smoke test
+        run: |
+          cargo build --manifest-path rust-control/Cargo.toml --bin rysoundd
+          python3 scripts/smoke_control.py rust-control/target/debug/rysoundd webroot
       - name: Install Android NDK
         id: setup-ndk
         uses: nttld/setup-ndk@v1

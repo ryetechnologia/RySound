@@ -6,6 +6,7 @@
 #include "rysound/engine.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -16,6 +17,12 @@ namespace {
 constexpr uint32_t kMaxFrames = 8192;
 constexpr uint32_t kMaxChannels = 8;
 // RySound implementation UUID: 9e4d6b20-7c31-4a91-a4d8-5259534e4401
+// Vendor-defined effect type and implementation UUID are deliberately distinct.
+// The implementation UUID is the one registered in audio_effects.xml.
+constexpr effect_uuid_t kTypeUuid = {
+    0x6b8c2f10, 0x2a44, 0x4e73, 0x9b21,
+    {0x52, 0x59, 0x53, 0x54, 0x59, 0x01}
+};
 constexpr effect_uuid_t kUuid = {
     0x9e4d6b20, 0x7c31, 0x4a91, 0xa4d8,
     {0x52, 0x59, 0x53, 0x4e, 0x44, 0x01}
@@ -23,7 +30,7 @@ constexpr effect_uuid_t kUuid = {
 
 const effect_descriptor_t make_descriptor() {
     effect_descriptor_t descriptor{};
-    descriptor.type = kUuid;
+    descriptor.type = kTypeUuid;
     descriptor.uuid = kUuid;
     descriptor.apiVersion = EFFECT_CONTROL_API_VERSION;
     descriptor.flags = EFFECT_FLAG_TYPE_INSERT | EFFECT_FLAG_INSERT_LAST |
@@ -41,10 +48,12 @@ struct EffectModule {
     const effect_interface_s* itfe = nullptr; // Must remain first: handle ABI.
     effect_config_t config{};
     rysound_state_t dsp{};
-    bool configured = false;
-    bool enabled = false;
-    uint32_t channels = 0;
-    uint32_t format = 0;
+    // Command/control thread publishes scalar state atomically; process() never
+    // races ordinary bool/integer reads against ENABLE/DISABLE/SET_CONFIG.
+    std::atomic<bool> configured{false};
+    std::atomic<bool> enabled{false};
+    std::atomic<uint32_t> channels{0};
+    std::atomic<uint32_t> format{0};
     std::vector<float> scratch;
 };
 
@@ -62,36 +71,38 @@ int32_t reply_status(uint32_t* replySize, void* replyData, int32_t status) {
 int32_t effect_process(effect_handle_t self, audio_buffer_t* input,
                        audio_buffer_t* output) {
     auto* instance = module(self);
-    if (!instance || !instance->configured || !input || !output ||
+    if (!instance || !instance->configured.load(std::memory_order_acquire) || !input || !output ||
         !input->raw || !output->raw) return -EINVAL;
 
     // AudioEffect input/output buffers must describe the same frame span.
     // Processing only min(in,out) silently left a tail of output uninitialized.
     const size_t frames = input->frameCount;
+    const uint32_t channels = instance->channels.load(std::memory_order_acquire);
+    const uint32_t format = instance->format.load(std::memory_order_acquire);
     if (!frames || frames != output->frameCount || frames > kMaxFrames ||
-        !instance->channels || instance->channels > kMaxChannels) return -EINVAL;
+        !channels || channels > kMaxChannels) return -EINVAL;
 
-    const size_t samples = frames * instance->channels;
-    if (!instance->enabled) {
+    const size_t samples = frames * channels;
+    if (!instance->enabled.load(std::memory_order_acquire)) {
         const size_t sample_bytes =
-            (instance->format == AUDIO_FORMAT_PCM_FLOAT) ? sizeof(float) :
-            (instance->format == AUDIO_FORMAT_PCM_16_BIT) ? sizeof(int16_t) : 0;
+            (format == AUDIO_FORMAT_PCM_FLOAT) ? sizeof(float) :
+            (format == AUDIO_FORMAT_PCM_16_BIT) ? sizeof(int16_t) : 0;
         if (!sample_bytes) return -ENOSYS;
         if (input->raw != output->raw)
             std::memmove(output->raw, input->raw, samples * sample_bytes);
         return 0;
     }
 
-    if (instance->format == AUDIO_FORMAT_PCM_FLOAT) {
+    if (format == AUDIO_FORMAT_PCM_FLOAT) {
         if (input->raw != output->raw)
             std::memmove(output->raw, input->raw, samples * sizeof(float));
         return rysound_state_process(&instance->dsp,
                                      static_cast<float*>(output->raw),
                                      static_cast<uint32_t>(frames),
-                                     instance->channels);
+                                     channels);
     }
 
-    if (instance->format == AUDIO_FORMAT_PCM_16_BIT) {
+    if (format == AUDIO_FORMAT_PCM_16_BIT) {
         if (samples > instance->scratch.size()) return -EINVAL;
         // The vector is fully sized during SET_CONFIG; no allocation or resize
         // is permitted on the real-time audio callback.
@@ -102,7 +113,7 @@ int32_t effect_process(effect_handle_t self, audio_buffer_t* input,
 
         const int32_t status = rysound_state_process(
             &instance->dsp, instance->scratch.data(),
-            static_cast<uint32_t>(frames), instance->channels);
+            static_cast<uint32_t>(frames), channels);
         if (status != 0) return status;
 
         for (size_t i = 0; i < samples; ++i) {
@@ -122,15 +133,15 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
 
     switch (command) {
         case EFFECT_CMD_INIT:
-            instance->enabled = false;
-            instance->configured = false;
+            instance->enabled.store(false, std::memory_order_release);
+            instance->configured.store(false, std::memory_order_release);
             rysound_state_reset(&instance->dsp);
             return reply_status(reply_size, reply_data, 0);
 
         case EFFECT_CMD_SET_CONFIG: {
             if (!command_data || command_size != sizeof(effect_config_t))
                 return -EINVAL;
-            if (instance->enabled) return reply_status(reply_size, reply_data, -EBUSY);
+            if (instance->enabled.load(std::memory_order_acquire)) return reply_status(reply_size, reply_data, -EBUSY);
 
             const auto* config = static_cast<const effect_config_t*>(command_data);
             // Input masks carry AUDIO_CHANNEL_BIT_IN; raw popcount incorrectly
@@ -160,20 +171,20 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             }
 
             instance->config = *config;
-            instance->channels = input_channels;
-            instance->format = input_format;
-            instance->configured = true;
+            instance->channels.store(input_channels, std::memory_order_relaxed);
+            instance->format.store(input_format, std::memory_order_relaxed);
+            instance->configured.store(true, std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
         }
 
         case EFFECT_CMD_ENABLE:
-            if (!instance->configured)
+            if (!instance->configured.load(std::memory_order_acquire))
                 return reply_status(reply_size, reply_data, -ENOSYS);
-            instance->enabled = true;
+            instance->enabled.store(true, std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
 
         case EFFECT_CMD_DISABLE:
-            instance->enabled = false;
+            instance->enabled.store(false, std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
 
         case EFFECT_CMD_RESET:

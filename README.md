@@ -8,7 +8,17 @@ RySound is an Android root-manager module with a lightweight Rust HTTP control s
 - WebUI with four profiles, preamp gain, limiter ceiling, service status, and persistent settings.
 - Portable DSP core for Android ARM64 and ARMv7, with bounded gain, finite-value sanitization, and a soft-knee limiter.
 - Legacy AudioEffect adapter shared libraries linked for ARM64 and ARMv7 against real AOSP headers and included in the preview ZIP.
-- Root-manager installer scripts and package validation.
+- Root-manager installer scripts, package validation, and a read-only on-device AudioFlinger/SELinux diagnostic collector.
+
+## On-device AudioFlinger diagnostics
+
+After installing the preview module, run the read-only collector as root:
+
+```sh
+su -c sh /data/adb/modules/rysound_universal/tools/collect_audio_device_diagnostics.sh
+```
+
+It reports the actual audioserver/daemon SELinux contexts, audio-effects policy entries, adapter library mappings in audioserver, AudioFlinger effect-chain references, and relevant logcat/AVC records. It does not modify audio policy or SELinux. A successful diagnostic run is evidence collection, not proof of playback processing.
 
 ## Playback integration status
 

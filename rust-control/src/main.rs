@@ -6,7 +6,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
+use std::sync::{Arc, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering}};
 use std::thread;
 use std::time::Duration;
 
@@ -92,6 +92,7 @@ struct App {
     state_ready: AtomicBool,
     config: Mutex<Config>,
     engine: Engine,
+    active_connections: AtomicUsize,
 }
 
 fn save_config(path: &Path, config: &Config) -> std::io::Result<()> {
@@ -308,16 +309,29 @@ fn main() {
     if let Some(active) = config.profiles.get(&config.active_profile) { let _ = engine.apply(active); }
     let active = config.profiles.get(&config.active_profile).cloned().unwrap_or(Profile { gain_db: 0.0, limiter_ceiling: 0.98 });
     let state_ready = write_shared_state(&state_path, &active).is_ok();
-    let app = Arc::new(App { root, config_path, state_path, state_ready: AtomicBool::new(state_ready), config: Mutex::new(config), engine });
+    let app = Arc::new(App { root, config_path, state_path, state_ready: AtomicBool::new(state_ready), config: Mutex::new(config), engine, active_connections: AtomicUsize::new(0) });
     let listener = TcpListener::bind(&bind).unwrap_or_else(|e| {
         eprintln!("RySound cannot bind {bind}: {e}");
         std::process::exit(2);
     });
     eprintln!("RySound Rust control service listening on {bind}");
     for stream in listener.incoming() {
-        if let Ok(stream) = stream {
+        if let Ok(mut stream) = stream {
+            // Bound local clients so a buggy app cannot create unbounded threads.
+            if app.active_connections.fetch_add(1, Ordering::AcqRel) >= 8 {
+                app.active_connections.fetch_sub(1, Ordering::AcqRel);
+                response(&mut stream, "503 Service Unavailable", "text/plain; charset=utf-8", b"RySound busy");
+                continue;
+            }
             let state = Arc::clone(&app);
-            let _ = thread::Builder::new().name("rysound-http".into()).spawn(move || handle(stream, state));
+            let worker_state = Arc::clone(&state);
+            let spawned = thread::Builder::new().name("rysound-http".into()).spawn(move || {
+                handle(stream, worker_state.clone());
+                worker_state.active_connections.fetch_sub(1, Ordering::AcqRel);
+            });
+            if spawned.is_err() {
+                state.active_connections.fetch_sub(1, Ordering::AcqRel);
+            }
         }
     }
 }

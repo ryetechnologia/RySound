@@ -22,7 +22,7 @@ required_api = [
     "release_effect", "get_descriptor", "audio_effect_library_t AELI",
     "audio_channel_count_from_in_mask", "audio_channel_count_from_out_mask",
     "rysound_state_process", "rysound_state_set_gain",
-    "rysound_state_set_limiter", "input->frameCount != output->frameCount",
+    "rysound_state_set_limiter", "frames != output->frameCount",
 ]
 required_header = [
     "rysound_state_t", "rysound_state_init", "rysound_state_process",

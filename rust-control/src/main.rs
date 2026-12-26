@@ -165,15 +165,38 @@ fn platform_diagnostics() -> Value {
     })
 }
 
+// No daemon-to-AudioFlinger transport is enabled in the generic root module.
+// A legacy effect handle is process-local; the daemon cannot invoke it directly.
+// Keep this fail-closed until a platform-owned Binder/AIDL route is integrated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ControlLinkState {
+    Unavailable,
+}
+impl ControlLinkState {
+    fn as_str(self) -> &'static str {
+        match self { Self::Unavailable => "unavailable" }
+    }
+    fn apply(self, _profile: &Profile) -> Result<(), &'static str> {
+        match self {
+            Self::Unavailable => Err("no_supported_audio_server_control_transport"),
+        }
+    }
+}
+fn control_link_state() -> ControlLinkState { ControlLinkState::Unavailable }
+
 fn status(app: &App) -> Value {
     let cfg = app.config.lock().unwrap();
     let active = cfg.profiles.get(&cfg.active_profile).cloned().unwrap_or(Profile { gain_db: 0.0, limiter_ceiling: 0.98 });
+    let control = control_link_state();
     json!({
         "ok": true,
         "service": "running",
         "dsp_core_shipped": true,
         "playback_hook_active": false,
-        "playback_note": "Profile settings are saved locally; live Android playback processing is not connected in this build.",
+        "control_channel": control.as_str(),
+        "settings_persisted": true,
+        "settings_applied_to_dsp": false,
+        "playback_note": "Settings are stored locally but are NOT applied to the AudioEffect instance: no SELinux-validated daemon-to-audio-server control transport is available.",
         "platform_diagnostics": platform_diagnostics(),
         "active_profile": cfg.active_profile,
         "gain_db": active.gain_db,
@@ -216,11 +239,18 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
         cfg.active_profile = profile_name.to_string();
         cfg.profiles.insert(profile_name.to_string(), Profile { gain_db: gain, limiter_ceiling: ceiling });
         let saved = save_config(&app.config_path, &cfg).is_ok();
+        let applied = control_link_state().apply(&Profile { gain_db: gain, limiter_ceiling: ceiling }).is_ok();
         drop(cfg);
         json_response(&mut stream, "200 OK", json!({
-            "ok": true, "saved": saved,
+            "ok": true, "saved": saved, "applied": applied,
+            "control_channel": control_link_state().as_str(),
             "playback_hook_active": false,
-            "message": "Settings saved. Playback processing is not active until a compatible device AudioEffect is built and registered."
+            "error": if applied { Value::Null } else { json!("no_supported_audio_server_control_transport") },
+            "message": if applied {
+                "Settings saved and acknowledged by the AudioEffect control channel."
+            } else {
+                "Settings saved locally only. DSP application failed closed because no SELinux-validated AudioEffect control channel is available."
+            }
         }));
         return;
     }
@@ -303,6 +333,14 @@ mod tests {
         assert_eq!(diagnostics["legacy_adapter_shipped"], false);
         assert!(diagnostics["audio_effect_config_files"].is_array());
         assert!(diagnostics["diagnostic_note"].as_str().unwrap().contains("does not prove"));
+    }
+
+    #[test]
+    fn control_channel_fails_closed_without_audio_server_transport() {
+        let link = control_link_state();
+        let profile = Config::default().profiles["neutral"].clone();
+        assert_eq!(link.as_str(), "unavailable");
+        assert_eq!(link.apply(&profile), Err("no_supported_audio_server_control_transport"));
     }
 
     #[test]

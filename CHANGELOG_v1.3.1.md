@@ -6,4 +6,4 @@
 - Added a Soong build recipe and a non-destructive audio_effects.xml registration fragment.
 - Replaced hard clipping with a soft-knee output ceiling.
 - Expanded host tests for invalid inputs, NaN/Infinity handling, and limiter ceiling/monotonic behavior.
-- The adapter is not yet platform-compiled or registered; native app, Rust control backend, device validation, and AIDL remain outstanding.
+- The adapter is not yet platform-compiled or registered; Rust control backend, device validation, and AIDL remain outstanding.

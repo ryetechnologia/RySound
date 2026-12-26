@@ -17,7 +17,11 @@ fi
 
 if [ -f "$BASE/service.pid" ]; then
   OLD_PID="$(cat "$BASE/service.pid" 2>/dev/null)"
-  case "$OLD_PID" in ''|*[!0-9]*) ;; *) kill "$OLD_PID" 2>/dev/null || true ;; esac
+  case "$OLD_PID" in
+    ''|*[!0-9]*) ;;
+    *) OLD_CMD="$(tr '\000' ' ' < "/proc/$OLD_PID/cmdline" 2>/dev/null)"
+       case "$OLD_CMD" in *rysoundd*) kill "$OLD_PID" 2>/dev/null || true ;; esac ;;
+  esac
 fi
 
 chmod 0755 "$DAEMON"

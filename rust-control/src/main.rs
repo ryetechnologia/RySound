@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::ffi::{c_char, c_int, c_void, CString};
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs;
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering}};
@@ -12,7 +11,6 @@ use std::time::Duration;
 
 const MAX_BODY: usize = 16 * 1024;
 const MAX_HEADER: usize = 8 * 1024;
-const SHARED_STATE_MAGIC: u32 = 0x3159_5352; // RYS1
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Profile {
@@ -38,60 +36,10 @@ impl Default for Config {
     }
 }
 
-#[link(name = "dl")]
-extern "C" {
-    fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
-    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-}
-type SetGain = unsafe extern "C" fn(f32) -> i32;
-type SetLimiter = unsafe extern "C" fn(f32) -> i32;
-
-struct Engine {
-    loaded: bool,
-    set_gain: Option<SetGain>,
-    set_limiter: Option<SetLimiter>,
-}
-
-impl Engine {
-    fn load(path: &Path) -> Self {
-        let Ok(cpath) = CString::new(path.to_string_lossy().as_bytes()) else {
-            return Self { loaded: false, set_gain: None, set_limiter: None };
-        };
-        unsafe {
-            let handle = dlopen(cpath.as_ptr(), 2);
-            if handle.is_null() {
-                return Self { loaded: false, set_gain: None, set_limiter: None };
-            }
-            let gain = dlsym(handle, b"rysound_set_gain\0".as_ptr() as *const c_char);
-            let limiter = dlsym(handle, b"rysound_set_limiter\0".as_ptr() as *const c_char);
-            if gain.is_null() || limiter.is_null() {
-                return Self { loaded: false, set_gain: None, set_limiter: None };
-            }
-            Self {
-                loaded: true,
-                set_gain: Some(std::mem::transmute::<*mut c_void, SetGain>(gain)),
-                set_limiter: Some(std::mem::transmute::<*mut c_void, SetLimiter>(limiter)),
-            }
-        }
-    }
-
-    fn apply(&self, profile: &Profile) -> bool {
-        if !self.loaded { return false; }
-        unsafe {
-            let a = self.set_gain.map(|f| f(profile.gain_db) == 0).unwrap_or(false);
-            let b = self.set_limiter.map(|f| f(profile.limiter_ceiling) == 0).unwrap_or(false);
-            a && b
-        }
-    }
-}
-
 struct App {
     root: PathBuf,
     config_path: PathBuf,
-    state_path: PathBuf,
-    state_ready: AtomicBool,
     config: Mutex<Config>,
-    engine: Engine,
     active_connections: AtomicUsize,
 }
 
@@ -107,37 +55,6 @@ fn load_config(path: &Path) -> Config {
     fs::read(path).ok()
         .and_then(|v| serde_json::from_slice::<Config>(&v).ok())
         .unwrap_or_default()
-}
-
-// Shared 20-byte seqlock record. AudioEffect maps it read-only and reads it
-// without file I/O or locks from the real-time processing callback.
-fn write_shared_state(path: &Path, profile: &Profile) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
-    let mut file = OpenOptions::new().read(true).write(true).create(true).open(path)?;
-    file.set_len(20)?;
-    let mut seq_bytes = [0u8; 4];
-    file.seek(SeekFrom::Start(0))?;
-    let current = if file.read_exact(&mut seq_bytes).is_ok() {
-        u32::from_le_bytes(seq_bytes)
-    } else { 0 };
-    let odd = if current & 1 == 0 { current.wrapping_add(1) } else { current.wrapping_add(2) };
-    let even = odd.wrapping_add(1);
-    file.seek(SeekFrom::Start(0))?;
-    file.write_all(&odd.to_le_bytes())?;
-    file.seek(SeekFrom::Start(4))?;
-    file.write_all(&SHARED_STATE_MAGIC.to_le_bytes())?;
-    file.write_all(&profile.gain_db.to_bits().to_le_bytes())?;
-    file.write_all(&profile.limiter_ceiling.to_bits().to_le_bytes())?;
-    file.write_all(&1u32.to_le_bytes())?;
-    file.seek(SeekFrom::Start(0))?;
-    file.write_all(&even.to_le_bytes())?;
-    file.sync_data()?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o644))?;
-    }
-    Ok(())
 }
 
 fn response(stream: &mut TcpStream, status: &str, mime: &str, body: &[u8]) {
@@ -205,8 +122,7 @@ fn status(app: &App) -> Value {
     json!({
         "ok": true,
         "service": "running",
-        "engine_library_loaded": app.engine.loaded,
-        "shared_state_ready": app.state_ready.load(Ordering::Relaxed),
+        "dsp_core_shipped": true,
         "playback_hook_active": false,
         "playback_note": "DSP library controls are available, but Android playback integration is not registered on this device build.",
         "active_profile": cfg.active_profile,
@@ -251,14 +167,11 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
         cfg.profiles.insert(profile_name.to_string(), Profile { gain_db: gain, limiter_ceiling: ceiling });
         let saved = save_config(&app.config_path, &cfg).is_ok();
         let active = cfg.profiles.get(profile_name).cloned().unwrap();
-        let applied = app.engine.apply(&active);
-        let shared = write_shared_state(&app.state_path, &active).is_ok();
-        app.state_ready.store(shared, Ordering::Relaxed);
         drop(cfg);
         json_response(&mut stream, "200 OK", json!({
-            "ok": true, "saved": saved, "engine_applied": applied, "shared_state_written": shared,
+            "ok": true, "saved": saved,
             "playback_hook_active": false,
-            "message": if shared { "Settings saved; shared DSP state updated. Playback still requires device effect registration." } else { "Settings saved, but shared DSP state could not be written; check audio_data_file access." }
+            "message": "Settings saved. Playback processing is not active until a compatible device AudioEffect is built and registered."
         }));
         return;
     }
@@ -301,15 +214,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let root = PathBuf::from(arg_value(&args, "--root", "/data/adb/modules/rysound_universal/webroot"));
     let config_path = PathBuf::from(arg_value(&args, "--config", "/data/adb/rysound/config.json"));
-    let library_path = PathBuf::from(arg_value(&args, "--library", "/data/adb/rysound/lib/libsounduniversal.so"));
-    let state_path = PathBuf::from(arg_value(&args, "--state", "/data/misc/audio/rysound_state.bin"));
     let bind = arg_value(&args, "--bind", "127.0.0.1:8765");
     let config = load_config(&config_path);
-    let engine = Engine::load(&library_path);
-    if let Some(active) = config.profiles.get(&config.active_profile) { let _ = engine.apply(active); }
-    let active = config.profiles.get(&config.active_profile).cloned().unwrap_or(Profile { gain_db: 0.0, limiter_ceiling: 0.98 });
-    let state_ready = write_shared_state(&state_path, &active).is_ok();
-    let app = Arc::new(App { root, config_path, state_path, state_ready: AtomicBool::new(state_ready), config: Mutex::new(config), engine, active_connections: AtomicUsize::new(0) });
+    let app = Arc::new(App { root, config_path, config: Mutex::new(config), active_connections: AtomicUsize::new(0) });
     let listener = TcpListener::bind(&bind).unwrap_or_else(|e| {
         eprintln!("RySound cannot bind {bind}: {e}");
         std::process::exit(2);
@@ -339,23 +246,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shared_state_record_is_versioned_and_sequence_protected() {
-        let path = std::env::temp_dir().join(format!("rysound-state-{}.bin", std::process::id()));
-        let profile = Profile { gain_db: 2.5, limiter_ceiling: 0.91 };
-        let _ = fs::remove_file(&path);
-        write_shared_state(&path, &profile).expect("shared state write");
-        let bytes = fs::read(&path).expect("shared state read");
-        assert_eq!(bytes.len(), 20);
-        let word = |offset: usize| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
-        assert_eq!(word(0) & 1, 0, "published sequence must be even");
-        assert_eq!(word(4), SHARED_STATE_MAGIC);
-        assert_eq!(f32::from_bits(word(8)), profile.gain_db);
-        assert_eq!(f32::from_bits(word(12)), profile.limiter_ceiling);
-        assert_eq!(word(16), 1);
-        let _ = fs::remove_file(&path);
-    }
 
     #[test]
     fn default_profiles_stay_within_engine_bounds() {

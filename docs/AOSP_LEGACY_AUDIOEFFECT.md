@@ -4,10 +4,10 @@ The legacy adapter is a ROM-integrator build target, not a universal root-side i
 
 ## Build
 
-Use an initialized AOSP/ROM source tree matching the target device and Android release. From the source-tree root:
+Use an initialized AOSP/ROM source tree matching the target device and Android release. After placing this repository inside the source tree, sourcing `build/envsetup.sh`, and running `lunch`:
 
 ```sh
-mmm path/to/RySound/native_effect
+sh path/to/RySound/native_effect/build_aosp_adapter.sh
 ```
 
 The target builds `libeffect_rysound.so` using the matching `hardware/libhardware` and `system/media/audio` headers. Android 10–17 forks can differ in effect ABI and policy schema; never treat a build for one ROM as portable to another.

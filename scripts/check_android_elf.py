@@ -16,6 +16,12 @@ for path in sys.argv[1:]:
     if expected not in machine_line:
         raise SystemExit(f"{path}: expected {expected} ELF, got {machine_line.strip()}")
 
+    if "effect_rysound" in path:
+        symbols = subprocess.check_output(["readelf", "--dyn-syms", "-W", path], text=True)
+        if not re.search(r"\\bGLOBAL\\s+DEFAULT\\s+\\d+\\s+AELI$", symbols, re.MULTILINE):
+            raise SystemExit(f"{path}: exported AudioEffect factory symbol AELI missing")
+        print(f"{path}: exported AELI factory symbol PASS")
+
     if expected == "AArch64":
         output = subprocess.check_output(["readelf", "-lW", path], text=True)
         loads = [line for line in output.splitlines() if line.lstrip().startswith("LOAD")]

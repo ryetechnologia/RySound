@@ -422,7 +422,7 @@ mod tests {
         );
         let response = exercise_http(Arc::clone(&app), &request);
         assert!(response.starts_with("HTTP/1.1 500 Internal Server Error"));
-        let response_body = response.split("\\r\\n\\r\\n").nth(1).expect("error JSON response body");
+        let response_body = response.split("\r\n\r\n").nth(1).expect("error JSON response body");
         let error_value: Value = serde_json::from_str(response_body).expect("valid error JSON");
         assert_eq!(error_value["saved"], false);
         let cfg = app.config.lock().unwrap();

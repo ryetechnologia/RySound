@@ -10,6 +10,7 @@ required = {
     "config/default.json", "webroot/index.html",
     "bin/rysoundd_arm64", "bin/rysoundd_arm",
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
+    "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
 }
 
 
@@ -65,7 +66,8 @@ with zipfile.ZipFile(archive) as zf:
         if data.startswith(b"\xef\xbb\xbf") or b"\r\n" in data:
             raise SystemExit(f"invalid encoding or CRLF line endings: {script}")
     for binary in ("bin/rysoundd_arm64", "bin/rysoundd_arm",
-                   "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so"):
+                   "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
+                   "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so"):
         if not zf.read(binary).startswith(b"\x7fELF"):
             raise SystemExit(f"not an ELF binary: {binary}")
     validate_config(zf.read("config/default.json"))

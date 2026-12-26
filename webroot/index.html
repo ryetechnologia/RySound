@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10151d"><title>RySound Control</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#10151d;color:#e8edf4}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 15% 0,#24384a 0,transparent 42%),#10151d}main{max-width:760px;margin:auto;padding:28px 18px}.top{display:flex;align-items:center;gap:12px;margin-bottom:28px}.mark{width:42px;height:42px;border-radius:13px;background:#b6e3d2;color:#14231f;display:grid;place-items:center;font-weight:800}h1{font-size:21px;margin:0}small,.muted{color:#93a2b4}.panel{background:#19232e;border:1px solid #2b3948;border-radius:16px;padding:20px;margin:14px 0}.status{display:inline-block;padding:5px 9px;border-radius:99px;background:#3b3020;color:#f0c77b;font-size:12px}label{display:block;margin:16px 0 8px;color:#c6d0dc}input{width:100%;accent-color:#b6e3d2}.note{font-size:13px;line-height:1.6;color:#a7b4c2}
+</style></head><body><main><header class="top"><div class="mark">RY</div><div><h1>RySound</h1><small>Audio control · Foundation UI</small></div></header>
+<section class="panel"><span class="status">ENGINE NOT CONNECTED</span><h2>DSP controls</h2><p class="note">Static interface scaffold. Controls are not connected to the Android audio engine in this foundation build.</p>
+<label for="gain">Preamp gain</label><input id="gain" type="range" min="-24" max="12" step=".5" value="0" disabled>
+<label for="ceiling">Output ceiling</label><input id="ceiling" type="range" min=".1" max="1" step=".01" value=".98" disabled></section>
+<p class="note">RySound Universal · ryetechnologia · Preview only</p></main></body></html>

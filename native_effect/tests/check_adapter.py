@@ -15,7 +15,7 @@ required_make = [
     "LOCAL_VENDOR_MODULE := true", "LOCAL_MODULE_RELATIVE_PATH := soundfx",
 ]
 required_api = [
-    "effect_process", "effect_command", "create_effect",
+    "effect_process", "effect_command", "create_effect", "if (!m->enabled)",
     "release_effect", "get_descriptor", "audio_effect_library_t AELI",
     "AUDIO_FORMAT_PCM_FLOAT", "AUDIO_FORMAT_PCM_16_BIT",
 ]

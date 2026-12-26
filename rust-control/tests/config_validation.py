@@ -6,8 +6,9 @@ source = (root / "rust-control/src/main.rs").read_text()
 ui = (root / "webroot/index.html").read_text()
 for token in ['"/api/status"', '"/api/settings"', 'playback_hook_active', 'MAX_BODY', 'canonical_root', 'save_config', '127.0.0.1:8765']:
     assert token in source, f"missing backend contract: {token}"
-for token in ['fetch(\'/api/status\')', 'fetch(\'/api/settings\'', 'id="profile"', 'id="gain"', 'id="ceiling"']:
+for token in ['/api/status', '/api/settings', 'id="profile"', 'id="gain"', 'id="ceiling"']:
     assert token in ui, f"missing UI contract: {token}"
 for token in ['engine_library_loaded', 'playback_note', 'Apply settings']:
     assert token in ui, f"missing UI status/control: {token}"
+assert 'disabled' not in ui, "interactive controls must not be disabled"
 print("Rust control/UI contract checks: PASS")

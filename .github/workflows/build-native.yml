@@ -50,11 +50,11 @@ jobs:
           targets: aarch64-linux-android,armv7-linux-androideabi
       - name: Build Android DSP libraries
         env:
-          ANDROID_NDK_HOME: \${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: sh native_effect/build_android.sh
       - name: Build Rust control daemons
         env:
-          ANDROID_NDK_HOME: \${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
           NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android23-clang" cargo build --manifest-path rust-control/Cargo.toml --release --target aarch64-linux-android

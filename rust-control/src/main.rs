@@ -467,6 +467,7 @@ mod tests {
             r#"{"profile":"punch","limiter_ceiling":0.9}"#,
             r#"{"profile":"punch","gain_db":1.0}"#,
             r#"{"profile":"punch","gain_db":"loud","limiter_ceiling":0.9}"#,
+            r#"{"profile":"unknown","gain_db":1.0,"limiter_ceiling":0.9}"#,
         ];
         for body in invalid_bodies {
             let request = format!(

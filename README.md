@@ -56,3 +56,8 @@ CI builds the portable DSP core and Rust daemons for ARM64 and ARMv7, then valid
 2. Register and attach the effect using that ROM's audio-effects schema.
 3. Validate real playback, routing, latency, stability, and SELinux behavior on the device.
 4. Implement AIDL effect-provider support as the final integration phase.
+
+
+## Runtime compatibility diagnostics
+
+The WebUI reports Android SDK and ABI properties plus the presence of common vendor/ODM/system audio policy files. These are inventory diagnostics only: they do not prove legacy ABI compatibility, effect registration, attachment, or live playback processing. The generic module remains explicitly `not_integrated` until a verified device playback route is implemented. See [legacy integration notes](docs/LEGACY_AUDIOEFFECT_INTEGRATION.md).

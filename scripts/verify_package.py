@@ -31,6 +31,9 @@ with zipfile.ZipFile(archive) as zf:
         data = zf.read(script)
         if data.startswith(b"\xef\xbb\xbf") or b"\r\n" in data:
             raise SystemExit(f"invalid encoding or CRLF line endings: {script}")
+    installer_mode = (zf.getinfo("META-INF/com/google/android/update-binary").external_attr >> 16) & 0o777
+    if not installer_mode & 0o111:
+        raise SystemExit("recovery update-binary is not executable in the ZIP")
     for binary in ("bin/rysoundd_arm64", "bin/rysoundd_arm",
                    "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so"):
         if not zf.read(binary).startswith(b"\x7fELF"):

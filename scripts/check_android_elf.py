@@ -12,7 +12,7 @@ for path in sys.argv[1:]:
     machine_line = next((line for line in header.splitlines() if "Machine:" in line), "")
     if not machine_line:
         raise SystemExit(f"{path}: ELF machine field missing")
-    expected = "AArch64" if "arm64" in path else "ARM"
+    expected = "AArch64" if ("arm64" in path or "/lib64/" in path) else "ARM"
     if expected not in machine_line:
         raise SystemExit(f"{path}: expected {expected} ELF, got {machine_line.strip()}")
 

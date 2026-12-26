@@ -6,12 +6,12 @@
 #include "rysound/engine.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
 #include <new>
-#include <vector>
 
 namespace {
 constexpr uint32_t kMaxFrames = 8192;
@@ -54,7 +54,10 @@ struct EffectModule {
     std::atomic<bool> enabled{false};
     std::atomic<uint32_t> channels{0};
     std::atomic<uint32_t> format{0};
-    std::vector<float> scratch;
+    // Fixed-capacity storage avoids reallocating while an audio callback may
+    // still be in flight after a control-thread DISABLE/SET_CONFIG sequence.
+    // 8192 frames x 8 channels x sizeof(float) = 256 KiB per effect instance.
+    std::array<float, static_cast<size_t>(kMaxFrames) * kMaxChannels> scratch{};
 };
 
 EffectModule* module(effect_handle_t self) {
@@ -160,14 +163,6 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                 !config->inputCfg.samplingRate ||
                 config->inputCfg.samplingRate != config->outputCfg.samplingRate) {
                 return reply_status(reply_size, reply_data, -EINVAL);
-            }
-
-            try {
-                std::vector<float> new_scratch;
-                new_scratch.resize(static_cast<size_t>(kMaxFrames) * input_channels);
-                instance->scratch.swap(new_scratch);
-            } catch (const std::bad_alloc&) {
-                return reply_status(reply_size, reply_data, -ENOMEM);
             }
 
             instance->config = *config;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Include this directory in a matching Android platform/ROM source tree.
 cc_library_shared {
-    name: "libsounduniversal_effect",
+    name: "effect_rysound",
     vendor: true,
     relative_install_path: "soundfx",
     srcs: [

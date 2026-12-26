@@ -1,3 +1,4 @@
+#include "rysound/aosp_cpp_linkage.h"
 #include <hardware/audio_effect.h>
 #include <array>
 #include <cassert>

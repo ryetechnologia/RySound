@@ -150,10 +150,23 @@ fn command_output(program: &str, args: &[&str]) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
+fn process_selinux_context(process_name: &str) -> String {
+    let pid = command_output("pidof", &[process_name])
+        .split_whitespace().next().unwrap_or("unknown");
+    if pid == "unknown" || !pid.bytes().all(|byte| byte.is_ascii_digit()) {
+        return "unknown".into();
+    }
+    std::fs::read_to_string(format!("/proc/{pid}/attr/current"))
+        .map(|value| value.trim().to_string())
+        .ok().filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "unknown".into())
+}
+
 fn platform_diagnostics() -> Value {
     // File presence and SELinux labels are diagnostic only; neither proves
     // that a permitted daemon-to-audio-server IPC route exists.
     let daemon_selinux_context = command_output("id", &["-Z"]);
+    let audio_server_selinux_context = process_selinux_context("audioserver");
     let selinux_mode = command_output("getenforce", &[]);
     let candidates = [        "/vendor/etc/audio_effects.xml",
         "/odm/etc/audio_effects.xml",
@@ -170,6 +183,7 @@ fn platform_diagnostics() -> Value {
         "hardware": property("ro.hardware"),
         "selinux_mode": selinux_mode,
         "daemon_selinux_context": daemon_selinux_context,
+        "audio_server_selinux_context": audio_server_selinux_context,
         "audio_effect_config_files": found,
         "legacy_adapter_shipped": false,
         "integration_state": "not_integrated",

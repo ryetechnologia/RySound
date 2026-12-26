@@ -8,6 +8,7 @@ RySound is an Android root module with a lightweight Rust HTTP control service a
 - WebUI with profile selection, preamp gain, limiter ceiling, status display, and persistent settings.
 - Portable DSP core with bounded gain, finite-value sanitization, and a soft-knee output ceiling.
 - A 20-byte versioned shared-state record written by Rust and mapped read-only by the legacy AudioEffect adapter; the real-time callback reads it without file I/O or mutexes.
+- Early boot creation and labeling of the shared-state inode via lightweight `post-fs-data.sh`.
 - Root-module installer scripts and package validation.
 - CI builds for Rust daemon and DSP library for both supported ABIs.
 
@@ -31,6 +32,7 @@ sh native_effect/tests/run_host.sh
 python3 native_effect/tests/check_adapter.py
 python3 rust-control/tests/config_validation.py
 sh -n customize.sh
+sh -n post-fs-data.sh
 sh -n service.sh
 sh -n uninstall.sh
 python3 scripts/verify_package.py path/to/module.zip

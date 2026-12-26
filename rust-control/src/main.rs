@@ -51,10 +51,29 @@ fn save_config(path: &Path, config: &Config) -> std::io::Result<()> {
     fs::rename(temp, path)
 }
 
+fn valid_profile(profile: &Profile) -> bool {
+    profile.gain_db.is_finite()
+        && (-24.0..=12.0).contains(&profile.gain_db)
+        && profile.limiter_ceiling.is_finite()
+        && (0.05..=1.0).contains(&profile.limiter_ceiling)
+}
+
 fn load_config(path: &Path) -> Config {
-    fs::read(path).ok()
-        .and_then(|v| serde_json::from_slice::<Config>(&v).ok())
-        .unwrap_or_default()
+    let Some(mut config) = fs::read(path).ok()
+        .and_then(|v| serde_json::from_slice::<Config>(&v).ok()) else {
+        return Config::default();
+    };
+    if config.schema != 1 || config.profiles.is_empty() || config.profiles.len() > 16
+        || config.profiles.values().any(|profile| !valid_profile(profile)) {
+        return Config::default();
+    }
+    for (name, profile) in Config::default().profiles {
+        config.profiles.entry(name).or_insert(profile);
+    }
+    if !config.profiles.contains_key(&config.active_profile) {
+        config.active_profile = "neutral".into();
+    }
+    config
 }
 
 fn response(stream: &mut TcpStream, status: &str, mime: &str, body: &[u8]) {
@@ -254,5 +273,22 @@ mod tests {
             assert!((-24.0..=12.0).contains(&profile.gain_db));
             assert!((0.05..=1.0).contains(&profile.limiter_ceiling));
         }
+    }
+
+    #[test]
+    fn invalid_persisted_profile_is_replaced_with_safe_defaults() {
+        let path = std::env::temp_dir().join(format!("rysound-config-{}.json", std::process::id()));
+        let invalid = serde_json::json!({
+            "schema": 1,
+            "active_profile": "punch",
+            "profiles": {
+                "punch": { "gain_db": 99.0, "limiter_ceiling": 0.9 }
+            }
+        });
+        fs::write(&path, invalid.to_string()).expect("write invalid config");
+        let loaded = load_config(&path);
+        assert_eq!(loaded.active_profile, "neutral");
+        assert_eq!(loaded.profiles["neutral"].gain_db, 0.0);
+        let _ = fs::remove_file(path);
     }
 }

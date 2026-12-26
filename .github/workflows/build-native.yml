@@ -10,6 +10,7 @@ on:
       - "config/**"
       - "module.prop"
       - "customize.sh"
+      - "post-fs-data.sh"
       - "service.sh"
       - "uninstall.sh"
       - "META-INF/**"
@@ -29,6 +30,7 @@ jobs:
       - name: Validate shell scripts
         run: |
           sh -n customize.sh
+          sh -n post-fs-data.sh
           sh -n service.sh
           sh -n uninstall.sh
           sh -n META-INF/com/google/android/update-binary

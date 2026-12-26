@@ -150,6 +150,8 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
 
     switch (command) {
         case EFFECT_CMD_INIT:
+            if (command_size != 0 || !reply_size || !reply_data ||
+                *reply_size < sizeof(int32_t)) return -EINVAL;
             instance->enabled.store(false, std::memory_order_release);
             instance->configured.store(false, std::memory_order_release);
             rysound_state_reset(&instance->dsp);
@@ -158,7 +160,8 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             return reply_status(reply_size, reply_data, 0);
 
         case EFFECT_CMD_SET_CONFIG: {
-            if (!command_data || command_size != sizeof(effect_config_t))
+            if (!command_data || command_size != sizeof(effect_config_t) ||
+                !reply_size || !reply_data || *reply_size < sizeof(int32_t))
                 return -EINVAL;
             if (instance->enabled.load(std::memory_order_acquire)) return reply_status(reply_size, reply_data, -EBUSY);
 
@@ -217,16 +220,21 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
         }
 
         case EFFECT_CMD_ENABLE:
+            if (command_size != 0 || !reply_size || !reply_data ||
+                *reply_size < sizeof(int32_t)) return -EINVAL;
             if (!instance->configured.load(std::memory_order_acquire))
                 return reply_status(reply_size, reply_data, -ENOSYS);
             instance->enabled.store(true, std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
 
         case EFFECT_CMD_DISABLE:
+            if (command_size != 0 || !reply_size || !reply_data ||
+                *reply_size < sizeof(int32_t)) return -EINVAL;
             instance->enabled.store(false, std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
 
         case EFFECT_CMD_RESET:
+            if (command_size != 0) return -EINVAL;
             rysound_state_reset(&instance->dsp);
             instance->pending_gain = false;
             instance->pending_limiter_valid = false;
@@ -266,7 +274,8 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                     return 0;
                 }
                 if (!reply_size || !reply_data || *reply_size < sizeof(int32_t)) return -EINVAL;
-                const int32_t status = rysound_state_set_gain(&instance->dsp, value);
+                const int32_t result = rysound_state_set_gain(&instance->dsp, value);
+                const int32_t status = result == 0 ? 0 : -EINVAL;
                 return parameter_command_status(command, reply_size, reply_data, status);
             }
             if (parameter_id == 2) {
@@ -278,7 +287,8 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                     return 0;
                 }
                 if (!reply_size || !reply_data || *reply_size < sizeof(int32_t)) return -EINVAL;
-                const int32_t status = rysound_state_set_limiter(&instance->dsp, value);
+                const int32_t result = rysound_state_set_limiter(&instance->dsp, value);
+                const int32_t status = result == 0 ? 0 : -EINVAL;
                 return parameter_command_status(command, reply_size, reply_data, status);
             }
             return parameter_command_status(command, reply_size, reply_data, -EINVAL);
@@ -352,10 +362,15 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                 !reply_data || *reply_size < sizeof(int32_t)) return -EINVAL;
             float value = 0.0f;
             std::memcpy(&value, command_data, sizeof(value));
-            const int32_t status = (command == EFFECT_CMD_FIRST_PROPRIETARY + 1)
+            const bool gain_parameter = command == EFFECT_CMD_FIRST_PROPRIETARY + 1;
+            if (!std::isfinite(value) ||
+                (gain_parameter && (value < -24.0f || value > 12.0f)) ||
+                (!gain_parameter && (value <= 0.05f || value > 1.0f)))
+                return reply_status(reply_size, reply_data, -EINVAL);
+            const int32_t result = gain_parameter
                 ? rysound_state_set_gain(&instance->dsp, value)
                 : rysound_state_set_limiter(&instance->dsp, value);
-            return reply_status(reply_size, reply_data, status);
+            return reply_status(reply_size, reply_data, result == 0 ? 0 : -EINVAL);
         }
 
         default:

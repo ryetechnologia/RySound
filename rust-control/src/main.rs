@@ -363,21 +363,21 @@ mod tests {
         });
         let body = r#"{"profile":"punch","gain_db":2.5,"limiter_ceiling":0.91}"#;
         let request = format!(
-            "POST /api/settings HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\n\\r\\n{}",
+            "POST /api/settings HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
             body.len(), body
         );
         let response = exercise_http(Arc::clone(&app), &request);
         assert!(response.starts_with("HTTP/1.1 200 OK"));
-        let response_body = response.split("\\r\\n\\r\\n").nth(1).expect("JSON response body");
+        let response_body = response.split("\r\n\r\n").nth(1).expect("JSON response body");
         let value: Value = serde_json::from_str(response_body).expect("valid JSON response");
         assert_eq!(value["saved"], true);
         assert_eq!(value["applied"], false);
         assert_eq!(value["control_channel"], "unavailable");
         assert!(config_path.is_file());
 
-        let status_request = "GET /api/status HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\n\\r\\n";
+        let status_request = "GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
         let status_response = exercise_http(app, status_request);
-        let status_body = status_response.split("\\r\\n\\r\\n").nth(1).expect("status body");
+        let status_body = status_response.split("\r\n\r\n").nth(1).expect("status body");
         let status: Value = serde_json::from_str(status_body).expect("valid status JSON");
         assert_eq!(status["settings_applied_to_dsp"], false);
         assert_eq!(status["control_channel"], "unavailable");

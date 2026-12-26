@@ -61,7 +61,18 @@ int main() {
     assert((descriptor.flags & EFFECT_FLAG_OUTPUT_MASK) == EFFECT_FLAG_OUTPUT_DIRECT);
 
     effect_handle_t handle = nullptr;
+#if defined(EFFECT_LIBRARY_API_VERSION_3_1)
+    assert(AELI.version == EFFECT_LIBRARY_API_VERSION_3_1);
+    assert(AELI.create_effect_3_1 != nullptr);
+    assert(AELI.create_effect_3_1(&implementation, 0, 0, 0, &handle) == 0);
+    effect_handle_t device_handle = nullptr;
+    assert(AELI.create_effect_3_1(&implementation, AUDIO_SESSION_DEVICE, 0, 42,
+                                  &device_handle) == -ENOSYS);
+    assert(device_handle == nullptr);
+#else
+    assert(AELI.version == EFFECT_LIBRARY_API_VERSION);
     assert(AELI.create_effect(&implementation, 0, 0, &handle) == 0);
+#endif
     assert(handle != nullptr);
     assert(command_status(handle, EFFECT_CMD_INIT) == 0);
 

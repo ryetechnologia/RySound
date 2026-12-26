@@ -335,6 +335,55 @@ mod tests {
         assert!(diagnostics["diagnostic_note"].as_str().unwrap().contains("does not prove"));
     }
 
+    fn exercise_http(app: Arc<App>, request: &str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind test listener");
+        let address = listener.local_addr().expect("test listener address");
+        let worker = thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("accept test request");
+            handle(stream, app);
+        });
+        let mut client = TcpStream::connect(address).expect("connect test client");
+        client.write_all(request.as_bytes()).expect("write test request");
+        let mut response = String::new();
+        client.read_to_string(&mut response).expect("read test response");
+        worker.join().expect("HTTP handler thread");
+        response
+    }
+
+    #[test]
+    fn settings_http_persists_but_never_claims_dsp_application_without_ipc() {
+        let config_path = std::env::temp_dir().join(format!(
+            "rysound-http-config-{}.json", std::process::id()
+        ));
+        let app = Arc::new(App {
+            root: std::env::temp_dir(),
+            config_path: config_path.clone(),
+            config: Mutex::new(Config::default()),
+            active_connections: AtomicUsize::new(0),
+        });
+        let body = r#"{"profile":"punch","gain_db":2.5,"limiter_ceiling":0.91}"#;
+        let request = format!(
+            "POST /api/settings HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\n\\r\\n{}",
+            body.len(), body
+        );
+        let response = exercise_http(Arc::clone(&app), &request);
+        assert!(response.starts_with("HTTP/1.1 200 OK"));
+        let response_body = response.split("\\r\\n\\r\\n").nth(1).expect("JSON response body");
+        let value: Value = serde_json::from_str(response_body).expect("valid JSON response");
+        assert_eq!(value["saved"], true);
+        assert_eq!(value["applied"], false);
+        assert_eq!(value["control_channel"], "unavailable");
+        assert!(config_path.is_file());
+
+        let status_request = "GET /api/status HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\n\\r\\n";
+        let status_response = exercise_http(app, status_request);
+        let status_body = status_response.split("\\r\\n\\r\\n").nth(1).expect("status body");
+        let status: Value = serde_json::from_str(status_body).expect("valid status JSON");
+        assert_eq!(status["settings_applied_to_dsp"], false);
+        assert_eq!(status["control_channel"], "unavailable");
+        let _ = fs::remove_file(config_path);
+    }
+
     #[test]
     fn control_channel_fails_closed_without_audio_server_transport() {
         let link = control_link_state();

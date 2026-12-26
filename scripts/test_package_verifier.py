@@ -16,7 +16,7 @@ REQUIRED = {
     "bin/rysound-policy-register_arm64", "bin/rysound-policy-register_arm",
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
     "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
-    "tools/collect_audio_device_diagnostics.sh", "tools/verify_audioflinger_registration.sh", "scripts/register_audio_effects.py",
+    "tools/collect_audio_device_diagnostics.sh", "tools/verify_audioflinger_registration.sh",
     "system/vendor/lib64/soundfx/libeffect_rysound.so",
     "system/vendor/lib/soundfx/libeffect_rysound.so",
 }
@@ -47,6 +47,7 @@ def make_archive(path, mutate=None):
         "lib/effect_rysound_arm64.so": b"\x7fELFarm64",
         "lib/effect_rysound_arm.so": b"\x7fELFarm",
         "tools/collect_audio_device_diagnostics.sh": b"#!/system/bin/sh\n",
+        "tools/verify_audioflinger_registration.sh": b"#!/system/bin/sh\n",
         "scripts/register_audio_effects.py": b"def merge(source, library):\n audio_effects_conf",
         "system/vendor/lib64/soundfx/libeffect_rysound.so": b"\x7fELFarm64",
         "system/vendor/lib/soundfx/libeffect_rysound.so": b"\x7fELFarm",

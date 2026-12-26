@@ -18,7 +18,7 @@ for path in sys.argv[1:]:
 
     if "effect_rysound" in path:
         symbols = subprocess.check_output(["readelf", "--dyn-syms", "-W", path], text=True)
-        if not re.search(r"\\bGLOBAL\\s+DEFAULT\\s+\\d+\\s+AELI$", symbols, re.MULTILINE):
+        if not re.search(r"\bGLOBAL\s+DEFAULT\s+\d+\s+AELI$", symbols, re.MULTILINE):
             raise SystemExit(f"{path}: exported AudioEffect factory symbol AELI missing")
         print(f"{path}: exported AELI factory symbol PASS")
 

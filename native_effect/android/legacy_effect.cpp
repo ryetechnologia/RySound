@@ -178,6 +178,23 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             if (instance->enabled.load(std::memory_order_acquire)) return reply_status(reply_size, reply_data, -EBUSY);
 
             const auto* config = static_cast<const effect_config_t*>(command_data);
+            constexpr uint16_t required_config_fields =
+                EFFECT_CONFIG_SMP_RATE | EFFECT_CONFIG_CHANNELS | EFFECT_CONFIG_FORMAT;
+            // The config mask declares which fields are valid. Do not inspect
+            // unset fields or accidentally accept an incomplete configuration.
+            if ((config->inputCfg.mask & required_config_fields) != required_config_fields ||
+                (config->outputCfg.mask & required_config_fields) != required_config_fields) {
+                return reply_status(reply_size, reply_data, -EINVAL);
+            }
+            // This implementation overwrites output and only reads input. It
+            // does not implement accumulate-mode output semantics.
+            if (((config->inputCfg.mask & EFFECT_CONFIG_ACC_MODE) &&
+                 config->inputCfg.accessMode != EFFECT_BUFFER_ACCESS_READ) ||
+                ((config->outputCfg.mask & EFFECT_CONFIG_ACC_MODE) &&
+                 config->outputCfg.accessMode != EFFECT_BUFFER_ACCESS_WRITE)) {
+                return reply_status(reply_size, reply_data, -EINVAL);
+            }
+
             // Input masks carry AUDIO_CHANNEL_BIT_IN; raw popcount incorrectly
             // counted that marker as an extra channel on Android.
             const uint32_t input_channels =

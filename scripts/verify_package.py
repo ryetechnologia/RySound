@@ -5,7 +5,7 @@ import sys
 import zipfile
 
 required = {
-    "module.prop", "customize.sh", "post-fs-data.sh", "service.sh", "uninstall.sh",
+    "module.prop", "customize.sh", "service.sh", "uninstall.sh",
     "config/default.json", "webroot/index.html",
     "bin/rysoundd_arm64", "bin/rysoundd_arm",
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
@@ -21,9 +21,9 @@ with zipfile.ZipFile(archive) as zf:
     if any(name.startswith("/") or ".." in name.split("/") for name in names):
         raise SystemExit("unsafe archive path detected")
     prop = zf.read("module.prop").decode("utf-8")
-    if "id=rysound_universal" not in prop or "versionCode=1401" not in prop:
+    if "id=rysound_universal" not in prop or "versionCode=1402" not in prop:
         raise SystemExit("module metadata mismatch")
-    for script in ("customize.sh", "post-fs-data.sh", "service.sh", "uninstall.sh"):
+    for script in ("customize.sh", "service.sh", "uninstall.sh"):
         data = zf.read(script)
         if data.startswith(b"\xef\xbb\xbf") or b"\r\n" in data:
             raise SystemExit(f"invalid encoding or CRLF line endings: {script}")

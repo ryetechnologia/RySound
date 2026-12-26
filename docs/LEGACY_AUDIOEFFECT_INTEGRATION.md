@@ -22,7 +22,7 @@ The adapter implements the legacy command-side parameter contract:
 - Parameter ID 2: limiter ceiling, bounded to >0.05..1.0.
 - `EFFECT_CMD_GET_PARAM` reads the currently applied values.
 - `EFFECT_CMD_SET_PARAM_DEFERRED` stages a value and `EFFECT_CMD_SET_PARAM_COMMIT` applies staged values.
-- Parameter replies follow the legacy AudioEffect command ABI, including 32-bit value alignment.
+- Parameter replies follow the legacy AudioEffect command ABI, including 32-bit value alignment. `SET_PARAM_DEFERRED` emits no reply payload; malformed deferred requests return an error directly. `GET_PARAM` returns its `effect_param_t` response and reports malformed/unsupported requests as command errors rather than an integer `SET_PARAM` reply.
 
 This command API is usable only by a client that already owns a valid AudioEffect handle. It does **not** connect the WebUI daemon to the audio-server effect instance. The adapter still requires a verified control channel from the Rust settings service to the audio-server effect instance. No shared-state file bridge is used: a daemon's process memory is not shared with AudioFlinger, and generic access to audio-server-owned paths cannot be assumed.
 

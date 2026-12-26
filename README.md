@@ -1,38 +1,46 @@
-# RySound Universal — v1.3.1 Foundation
+# RySound Universal — Rust WebUI preview
 
-This branch is an engineering foundation, not yet a validated universal audio-enhancement release.
+RySound is a root module with a lightweight Rust HTTP control service and a browser-based WebUI. It does not include an Android application, APK, or launcher.
 
-## Implemented
-- C++17 DSP core with finite-value sanitization, bounded gain, and a soft-knee output ceiling.
-- ARM64 and ARMv7 Android NDK builds for the portable DSP core.
-- Host boundary tests, shell syntax checks, ZIP structure validation, and SHA-256 artifact generation.
-- A legacy Android AudioEffect adapter source with PCM_FLOAT / PCM_16_BIT processing and proprietary gain/limiter parameter commands.
-- An AOSP Soong build recipe and an audio_effects.xml registration fragment.
+## Included in this preview
+- Rust control daemon for ARM64 and ARMv7 Android.
+- Loopback-only HTTP listener at 127.0.0.1:8765.
+- WebUI with profile selection, preamp gain, limiter ceiling, status display, and settings persistence.
+- DSP core shared library with bounded gain, finite-value sanitization, and soft-knee output ceiling.
+- Root-module installer scripts and package validation.
+- CI builds for the Rust daemon and portable DSP library for both supported ABIs.
 
-## Runtime status
-The root module currently stages the portable DSP core under `/data/adb/rysound/lib`. It does not register the AudioEffect library with a device's audio framework. The legacy adapter is source-only until compiled against the target ROM's platform headers and integrated with that device's effect configuration. Therefore normal playback is not yet modified by the current module ZIP.
+## Open the WebUI
+After enabling the module and allowing its service to start, open this address in a browser on the Android device:
 
-The WebUI remains a visual preview; no connected Rust control service or native launcher APK is included. AIDL effect-provider integration remains deliberately deferred to the final engineering stage.
+http://127.0.0.1:8765
 
-## Verification
+The control endpoint is bound to loopback only. It is not exposed to Wi-Fi/LAN clients.
+
+## Honest runtime status
+The Rust service can load the portable DSP library, validate and persist profile settings, and pass gain/limiter values to the DSP core. This does **not** mean Android playback is already routed through the DSP. The legacy AudioEffect adapter remains source-only until it is compiled against the exact target ROM platform headers and safely registered with that device's active audio-effect configuration. The service reports playback_hook_active=false rather than claiming audible processing.
+
+## Tests
 ```sh
 sh native_effect/tests/run_host.sh
+python3 native_effect/tests/check_adapter.py
+python3 rust-control/tests/config_validation.py
 sh -n customize.sh
 sh -n service.sh
 sh -n uninstall.sh
 python3 scripts/verify_package.py path/to/module.zip
 ```
 
-The GitHub Actions NDK job validates the portable core and package structure. It does not compile the platform-only AudioEffect adapter.
+CI cross-builds Android ARM64 and ARMv7 outputs. A successful build is not a substitute for installation, browser, playback, routing, latency, or stability tests on physical devices.
 
-## Platform safety
-Do not replace a device's `/vendor/etc/audio_effects.xml` with the supplied fragment. Vendor effect configuration and library search paths differ by ROM/device. No vendor/system partition, audio policy, SELinux policy, boot image, or user audio settings are changed by the current module service.
+## Safety and compatibility
+- No vendor/system partition, boot image, audio policy, or SELinux policy is modified.
+- Do not replace a device's vendor audio-effects XML with the repository fragment.
+- The WebUI is local-only and requires the Rust service to be running.
+- Disable or uninstall the module from the root manager if its service misbehaves.
 
 ## Remaining release gates
-1. Compile the legacy adapter against each target ROM's actual platform headers and validate ABI loading.
-2. Integrate registration without overwriting vendor effect configuration.
-3. Connect per-profile persistence and a control service.
-4. Build the native launcher APK.
-5. Replace the preview UI with the final Rust-backed interface/control transport.
-6. Run real playback, routing, latency, and stability tests on supported devices.
-7. Add AIDL provider support as the final integration stage.
+1. Compile and validate the legacy AudioEffect adapter against target Android ROM headers.
+2. Integrate effect registration using the target ROM's existing configuration without overwriting vendor files.
+3. Verify audible playback, routing, latency, and stability on supported devices.
+4. Implement AIDL provider support as the final integration stage.

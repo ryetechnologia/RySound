@@ -63,8 +63,10 @@ struct EffectModule {
     // races ordinary bool/integer reads against ENABLE/DISABLE/SET_CONFIG.
     std::atomic<bool> configured{false};
     std::atomic<bool> enabled{false};
-    std::atomic<uint32_t> channels{0};
-    std::atomic<uint32_t> format{0};
+    // Non-blocking exclusive gate prevents concurrent callbacks from racing on
+    // the per-instance PCM16 scratch buffer or racing SET_CONFIG with process().
+    std::atomic_flag processing = ATOMIC_FLAG_INIT;
+    std::atomic<uint32_t> audio_config_bits{0};
     // Fixed-capacity storage avoids reallocating while an audio callback may
     // still be in flight after a control-thread DISABLE/SET_CONFIG sequence.
     // 8192 frames x 8 channels x sizeof(float) = 256 KiB per effect instance.
@@ -94,21 +96,33 @@ int32_t parameter_command_status(uint32_t command, uint32_t* replySize,
 int32_t effect_process(effect_handle_t self, audio_buffer_t* input,
                        audio_buffer_t* output) {
     auto* instance = module(self);
-    if (!instance || !instance->configured.load(std::memory_order_acquire) || !input || !output ||
-        !input->raw || !output->raw) return -EINVAL;
+    if (!instance || !input || !output || !input->raw || !output->raw)
+        return -EINVAL;
+    // The legacy API asks a disabled effect to signal completion so the
+    // framework can stop scheduling its process callback.
+    if (!instance->enabled.load(std::memory_order_acquire)) return -ENODATA;
+    if (instance->processing.test_and_set(std::memory_order_acquire)) return -EBUSY;
+    struct ProcessGuard {
+        std::atomic_flag& flag;
+        ~ProcessGuard() { flag.clear(std::memory_order_release); }
+    } guard{instance->processing};
+    // Recheck after acquiring the non-blocking gate: DISABLE/INIT may have
+    // happened after the first enabled load.
+    if (!instance->enabled.load(std::memory_order_acquire)) return -ENODATA;
+    if (!instance->configured.load(std::memory_order_acquire)) return -EINVAL;
 
+    // One packed atomic read keeps channel count and format from different
+    // SET_CONFIG generations from being mixed in a callback.
+    const uint32_t audio_config = instance->audio_config_bits.load(std::memory_order_acquire);
+    const uint32_t channels = audio_config & 0xffu;
+    const uint32_t format = audio_config >> 8;
     // AudioEffect input/output buffers must describe the same frame span.
     // Processing only min(in,out) silently left a tail of output uninitialized.
     const size_t frames = input->frameCount;
-    const uint32_t channels = instance->channels.load(std::memory_order_acquire);
-    const uint32_t format = instance->format.load(std::memory_order_acquire);
     if (!frames || frames != output->frameCount || frames > kMaxFrames ||
         !channels || channels > kMaxChannels) return -EINVAL;
 
     const size_t samples = frames * channels;
-    // The legacy API asks a disabled effect to signal completion so the
-    // framework can stop scheduling its process callback.
-    if (!instance->enabled.load(std::memory_order_acquire)) return -ENODATA;
 
     if (format == AUDIO_FORMAT_PCM_FLOAT) {
         if (input->raw != output->raw)
@@ -152,11 +166,15 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
         case EFFECT_CMD_INIT:
             if (command_size != 0 || !reply_size || !reply_data ||
                 *reply_size < sizeof(int32_t)) return -EINVAL;
+            if (instance->processing.test_and_set(std::memory_order_acquire))
+                return reply_status(reply_size, reply_data, -EBUSY);
             instance->enabled.store(false, std::memory_order_release);
             instance->configured.store(false, std::memory_order_release);
+            instance->audio_config_bits.store(0, std::memory_order_release);
             rysound_state_reset(&instance->dsp);
             instance->pending_gain = false;
             instance->pending_limiter_valid = false;
+            instance->processing.clear(std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
 
         case EFFECT_CMD_SET_CONFIG: {
@@ -201,10 +219,13 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                 return reply_status(reply_size, reply_data, -EINVAL);
             }
 
+            if (instance->processing.test_and_set(std::memory_order_acquire))
+                return reply_status(reply_size, reply_data, -EBUSY);
             instance->config = *config;
-            instance->channels.store(input_channels, std::memory_order_relaxed);
-            instance->format.store(input_format, std::memory_order_relaxed);
+            instance->audio_config_bits.store((input_format << 8) | input_channels,
+                                              std::memory_order_release);
             instance->configured.store(true, std::memory_order_release);
+            instance->processing.clear(std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
         }
 
@@ -425,6 +446,8 @@ int32_t create_effect_3_1(const effect_uuid_t* uuid, int32_t session_id,
 int32_t release_effect(effect_handle_t handle) {
     auto* instance = module(handle);
     if (!instance) return -EINVAL;
+    instance->enabled.store(false, std::memory_order_release);
+    if (instance->processing.test_and_set(std::memory_order_acquire)) return -EBUSY;
     delete instance;
     return 0;
 }

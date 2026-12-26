@@ -321,3 +321,35 @@ fn main() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_state_record_is_versioned_and_sequence_protected() {
+        let path = std::env::temp_dir().join(format!("rysound-state-{}.bin", std::process::id()));
+        let profile = Profile { gain_db: 2.5, limiter_ceiling: 0.91 };
+        let _ = fs::remove_file(&path);
+        write_shared_state(&path, &profile).expect("shared state write");
+        let bytes = fs::read(&path).expect("shared state read");
+        assert_eq!(bytes.len(), 20);
+        let word = |offset: usize| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
+        assert_eq!(word(0) & 1, 0, "published sequence must be even");
+        assert_eq!(word(4), SHARED_STATE_MAGIC);
+        assert_eq!(f32::from_bits(word(8)), profile.gain_db);
+        assert_eq!(f32::from_bits(word(12)), profile.limiter_ceiling);
+        assert_eq!(word(16), 1);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn default_profiles_stay_within_engine_bounds() {
+        let config = Config::default();
+        assert_eq!(config.active_profile, "neutral");
+        for profile in config.profiles.values() {
+            assert!((-24.0..=12.0).contains(&profile.gain_db));
+            assert!((0.05..=1.0).contains(&profile.limiter_ceiling));
+        }
+    }
+}

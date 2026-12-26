@@ -49,6 +49,10 @@ jobs:
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r27c
+      - name: Compile legacy AudioEffect adapter against AOSP headers
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: sh native_effect/tests/compile_aosp_adapter.sh
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:

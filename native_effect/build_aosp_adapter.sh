@@ -1,4 +1,4 @@
-#!/system/bin/sh
+#!/bin/sh
 # Build the legacy adapter inside the exact initialized AOSP/ROM tree.
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"

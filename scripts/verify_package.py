@@ -20,6 +20,9 @@ with zipfile.ZipFile(archive) as zf:
         raise SystemExit("missing package entries: " + ", ".join(missing))
     if any(name.startswith("/") or ".." in name.split("/") for name in names):
         raise SystemExit("unsafe archive path detected")
+    forbidden = [name for name in names if name.startswith("META-INF/") or name.endswith(".apk") or name == "post-fs-data.sh"]
+    if forbidden:
+        raise SystemExit("unexpected recovery/APK/early-boot payload: " + ", ".join(sorted(forbidden)))
     prop = zf.read("module.prop").decode("utf-8")
     if "id=rysound_universal" not in prop or "versionCode=1402" not in prop:
         raise SystemExit("module metadata mismatch")

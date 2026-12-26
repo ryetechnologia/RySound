@@ -11,10 +11,64 @@
 #include <cstring>
 #include <new>
 #include <vector>
+#include <atomic>
+#include <mutex>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 constexpr uint32_t kMaxFrames = 8192;
 constexpr uint32_t kMaxChannels = 8;
+constexpr uint32_t kSharedStateMagic = 0x31595352; // RYS1
+constexpr const char* kSharedStatePath = "/data/misc/audio/rysound_state.bin";
+
+std::atomic<const uint32_t*> gSharedState{nullptr};
+std::atomic<uint32_t> gLastSequence{0};
+std::mutex gSharedStateMutex;
+
+void ensure_shared_state() {
+    if (gSharedState.load(std::memory_order_acquire)) return;
+    std::lock_guard<std::mutex> lock(gSharedStateMutex);
+    if (gSharedState.load(std::memory_order_relaxed)) return;
+    const int fd = open(kSharedStatePath, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    struct stat st{};
+    if (fstat(fd, &st) != 0 || st.st_size < 20) {
+        close(fd);
+        return;
+    }
+    void* mapping = mmap(nullptr, 20, PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    if (mapping == MAP_FAILED) return;
+    gSharedState.store(static_cast<const uint32_t*>(mapping),
+                       std::memory_order_release);
+}
+
+void sync_shared_state() {
+    const uint32_t* state = gSharedState.load(std::memory_order_acquire);
+    if (!state) return;
+    const uint32_t seq1 = __atomic_load_n(state, __ATOMIC_ACQUIRE);
+    if (!seq1 || (seq1 & 1u)) return;
+    const uint32_t magic = __atomic_load_n(state + 1, __ATOMIC_RELAXED);
+    const uint32_t gainBits = __atomic_load_n(state + 2, __ATOMIC_RELAXED);
+    const uint32_t ceilingBits = __atomic_load_n(state + 3, __ATOMIC_RELAXED);
+    const uint32_t enabled = __atomic_load_n(state + 4, __ATOMIC_RELAXED);
+    const uint32_t seq2 = __atomic_load_n(state, __ATOMIC_ACQUIRE);
+    if (seq1 != seq2 || (seq2 & 1u) || magic != kSharedStateMagic || !enabled)
+        return;
+    if (gLastSequence.load(std::memory_order_relaxed) == seq2) return;
+    float gainDb = 0.0f;
+    float ceiling = 0.98f;
+    std::memcpy(&gainDb, &gainBits, sizeof(gainDb));
+    std::memcpy(&ceiling, &ceilingBits, sizeof(ceiling));
+    if (!std::isfinite(gainDb) || gainDb < -24.0f || gainDb > 12.0f ||
+        !std::isfinite(ceiling) || ceiling <= 0.05f || ceiling > 1.0f)
+        return;
+    if (rysound_set_gain(gainDb) == 0 && rysound_set_limiter(ceiling) == 0)
+        gLastSequence.store(seq2, std::memory_order_release);
+}
 
 // RySound implementation UUID: 9e4d6b20-7c31-4a91-a4d8-5259534e4401
 constexpr effect_uuid_t kUuid = {
@@ -73,6 +127,7 @@ int32_t effect_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_t*
     if (!frames || frames > kMaxFrames || !m->channels || m->channels > kMaxChannels)
         return -EINVAL;
     const size_t samples = frames * m->channels;
+    sync_shared_state();
     if (!m->enabled) {
         const size_t sampleBytes = (m->format == AUDIO_FORMAT_PCM_FLOAT) ? sizeof(float) :
                                    (m->format == AUDIO_FORMAT_PCM_16_BIT) ? sizeof(int16_t) : 0;
@@ -191,6 +246,7 @@ int32_t create_effect(const effect_uuid_t* uuid, int32_t, int32_t,
                       effect_handle_t* handle) {
     if (!uuid || !handle) return -EINVAL;
     if (std::memcmp(uuid, &kUuid, sizeof(kUuid)) != 0) return -ENOENT;
+    ensure_shared_state();
     auto* m = new (std::nothrow) EffectModule();
     if (!m) return -ENOMEM;
     m->itfe = &kInterface;

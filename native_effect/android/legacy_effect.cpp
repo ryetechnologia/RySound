@@ -44,10 +44,28 @@ const effect_descriptor_t make_descriptor() {
 }
 const effect_descriptor_t kDescriptor = make_descriptor();
 
+uint32_t float_bits(float value) {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+float bits_float(uint32_t bits) {
+    float value = 0.0f;
+    std::memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
 struct EffectModule {
     const effect_interface_s* itfe = nullptr; // Must remain first: handle ABI.
     effect_config_t config{};
     rysound_state_t dsp{};
+    std::atomic<uint32_t> gain_db_bits{float_bits(0.0f)};
+    std::atomic<uint32_t> limiter_bits{float_bits(0.98f)};
+    // Deferred parameter staging is command-thread-only; process() never reads it.
+    float pending_gain_db = 0.0f;
+    float pending_limiter = 0.98f;
+    bool pending_gain = false;
+    bool pending_limiter_valid = false;
     // Command/control thread publishes scalar state atomically; process() never
     // races ordinary bool/integer reads against ENABLE/DISABLE/SET_CONFIG.
     std::atomic<bool> configured{false};
@@ -139,6 +157,10 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             instance->enabled.store(false, std::memory_order_release);
             instance->configured.store(false, std::memory_order_release);
             rysound_state_reset(&instance->dsp);
+            instance->gain_db_bits.store(float_bits(0.0f), std::memory_order_relaxed);
+            instance->limiter_bits.store(float_bits(0.98f), std::memory_order_relaxed);
+            instance->pending_gain = false;
+            instance->pending_limiter_valid = false;
             return reply_status(reply_size, reply_data, 0);
 
         case EFFECT_CMD_SET_CONFIG: {
@@ -184,14 +206,18 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
 
         case EFFECT_CMD_RESET:
             rysound_state_reset(&instance->dsp);
+            instance->gain_db_bits.store(float_bits(0.0f), std::memory_order_relaxed);
+            instance->limiter_bits.store(float_bits(0.98f), std::memory_order_relaxed);
+            instance->pending_gain = false;
+            instance->pending_limiter_valid = false;
             return 0;
 
-        case EFFECT_CMD_SET_PARAM: {
-            // Standard legacy AudioEffect parameter packet:
-            // effect_param_t header + parameter bytes padded to 32-bit
-            // alignment + value bytes. Parameter IDs 1 and 2 are gain (dB)
-            // and limiter ceiling respectively.
-            if (!command_data || command_size < sizeof(effect_param_t))
+        case EFFECT_CMD_SET_PARAM:
+        case EFFECT_CMD_SET_PARAM_DEFERRED: {
+            // Standard effect_param_t packet. The value starts at a 32-bit
+            // boundary even when the parameter payload is not word-sized.
+            if (!command_data || command_size < sizeof(effect_param_t) ||
+                command_size > 65536u)
                 return reply_status(reply_size, reply_data, -EINVAL);
 
             const auto* param = static_cast<const effect_param_t*>(command_data);
@@ -211,13 +237,84 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             std::memcpy(&parameter_id, param->data, sizeof(parameter_id));
             std::memcpy(&value, param->data + padded_param_size, sizeof(value));
 
-            int32_t status = -EINVAL;
             if (parameter_id == 1) {
-                status = rysound_state_set_gain(&instance->dsp, value);
-            } else if (parameter_id == 2) {
-                status = rysound_state_set_limiter(&instance->dsp, value);
+                if (!std::isfinite(value) || value < -24.0f || value > 12.0f)
+                    return reply_status(reply_size, reply_data, -EINVAL);
+                if (command == EFFECT_CMD_SET_PARAM_DEFERRED) {
+                    instance->pending_gain_db = value;
+                    instance->pending_gain = true;
+                    return 0;
+                }
+                const int32_t status = rysound_state_set_gain(&instance->dsp, value);
+                if (status == 0)
+                    instance->gain_db_bits.store(float_bits(value), std::memory_order_relaxed);
+                return reply_status(reply_size, reply_data, status);
             }
+            if (parameter_id == 2) {
+                if (!std::isfinite(value) || value <= 0.05f || value > 1.0f)
+                    return reply_status(reply_size, reply_data, -EINVAL);
+                if (command == EFFECT_CMD_SET_PARAM_DEFERRED) {
+                    instance->pending_limiter = value;
+                    instance->pending_limiter_valid = true;
+                    return 0;
+                }
+                const int32_t status = rysound_state_set_limiter(&instance->dsp, value);
+                if (status == 0)
+                    instance->limiter_bits.store(float_bits(value), std::memory_order_relaxed);
+                return reply_status(reply_size, reply_data, status);
+            }
+            return reply_status(reply_size, reply_data, -EINVAL);
+        }
+
+        case EFFECT_CMD_SET_PARAM_COMMIT: {
+            int32_t status = 0;
+            if (instance->pending_gain) {
+                status = rysound_state_set_gain(&instance->dsp, instance->pending_gain_db);
+                if (status == 0)
+                    instance->gain_db_bits.store(float_bits(instance->pending_gain_db),
+                                                 std::memory_order_relaxed);
+            }
+            if (status == 0 && instance->pending_limiter_valid) {
+                status = rysound_state_set_limiter(&instance->dsp, instance->pending_limiter);
+                if (status == 0)
+                    instance->limiter_bits.store(float_bits(instance->pending_limiter),
+                                                 std::memory_order_relaxed);
+            }
+            instance->pending_gain = false;
+            instance->pending_limiter_valid = false;
             return reply_status(reply_size, reply_data, status);
+        }
+
+        case EFFECT_CMD_GET_PARAM: {
+            if (!command_data || command_size < sizeof(effect_param_t))
+                return -EINVAL;
+            const auto* request = static_cast<const effect_param_t*>(command_data);
+            if (request->psize != sizeof(uint32_t) || request->vsize != 0 ||
+                command_size != sizeof(effect_param_t) + sizeof(uint32_t))
+                return reply_status(reply_size, reply_data, -EINVAL);
+
+            uint32_t parameter_id = 0;
+            std::memcpy(&parameter_id, request->data, sizeof(parameter_id));
+            float value = 0.0f;
+            if (parameter_id == 1) {
+                value = bits_float(instance->gain_db_bits.load(std::memory_order_relaxed));
+            } else if (parameter_id == 2) {
+                value = bits_float(instance->limiter_bits.load(std::memory_order_relaxed));
+            } else {
+                return reply_status(reply_size, reply_data, -EINVAL);
+            }
+
+            const uint32_t needed = static_cast<uint32_t>(
+                sizeof(effect_param_t) + sizeof(uint32_t) + sizeof(float));
+            if (!reply_size || !reply_data || *reply_size < needed) return -EINVAL;
+            auto* response = static_cast<effect_param_t*>(reply_data);
+            response->status = 0;
+            response->psize = sizeof(uint32_t);
+            response->vsize = sizeof(float);
+            std::memcpy(response->data, &parameter_id, sizeof(parameter_id));
+            std::memcpy(response->data + sizeof(uint32_t), &value, sizeof(value));
+            *reply_size = needed;
+            return 0;
         }
 
         case EFFECT_CMD_FIRST_PROPRIETARY + 1:

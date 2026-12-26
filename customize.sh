@@ -10,16 +10,18 @@ if [ "$ARCH" = arm64 ]; then
   [ -f "$MODPATH/lib/effect_rysound_arm64.so" ] || abort 'ARM64 AudioEffect adapter missing'
   [ -f "$MODPATH/system/vendor/lib64/soundfx/libeffect_rysound.so" ] || abort 'ARM64 vendor soundfx overlay missing'
   [ -f "$MODPATH/bin/rysoundd_arm64" ] || abort 'ARM64 Rust control service missing'
+  [ -f "$MODPATH/bin/rysound-policy-register_arm64" ] || abort 'ARM64 policy utility missing'
 else
   [ -f "$MODPATH/lib/sounduniversal_arm.so" ] || abort 'ARMv7 DSP core missing'
   [ -f "$MODPATH/lib/effect_rysound_arm.so" ] || abort 'ARMv7 AudioEffect adapter missing'
   [ -f "$MODPATH/system/vendor/lib/soundfx/libeffect_rysound.so" ] || abort 'ARMv7 vendor soundfx overlay missing'
   [ -f "$MODPATH/bin/rysoundd_arm" ] || abort 'ARMv7 Rust control service missing'
+  [ -f "$MODPATH/bin/rysound-policy-register_arm" ] || abort 'ARMv7 policy utility missing'
 fi
 if [ ! -f "$MODPATH/webroot/index.html" ]; then abort 'WebUI files missing'; fi
 
-# Generate a device-specific policy overlay without touching the mounted vendor/odm/system source.
-# If Python 3 or a supported v2 policy is unavailable, keep the stock policy untouched.
+# Generate a device-specific policy overlay with the bundled native Rust utility.
+# No Python interpreter or network access is required on the Android device.
 POLICY_SOURCE=""
 POLICY_TARGET=""
 for CANDIDATE in /odm/etc/audio_effects.xml /vendor/etc/audio_effects.xml /system/etc/audio_effects.xml; do
@@ -33,22 +35,29 @@ for CANDIDATE in /odm/etc/audio_effects.xml /vendor/etc/audio_effects.xml /syste
     break
   fi
 done
-if [ -n "$POLICY_SOURCE" ] && command -v python3 >/dev/null 2>&1; then
-  if [ "$ARCH" = arm64 ]; then ADAPTER="$MODPATH/system/vendor/lib64/soundfx/libeffect_rysound.so"
-  else ADAPTER="$MODPATH/system/vendor/lib/soundfx/libeffect_rysound.so"; fi
+if [ "$ARCH" = arm64 ]; then
+  POLICY_TOOL="$MODPATH/bin/rysound-policy-register_arm64"
+  ADAPTER="$MODPATH/system/vendor/lib64/soundfx/libeffect_rysound.so"
+else
+  POLICY_TOOL="$MODPATH/bin/rysound-policy-register_arm"
+  ADAPTER="$MODPATH/system/vendor/lib/soundfx/libeffect_rysound.so"
+fi
+if [ -n "$POLICY_SOURCE" ] && [ -x "$POLICY_TOOL" ]; then
   mkdir -p /data/adb/rysound/audio_policy
   cp -f "$POLICY_SOURCE" /data/adb/rysound/audio_policy/original_audio_effects.xml 2>/dev/null
-  if python3 "$MODPATH/scripts/register_audio_effects.py" --input "$POLICY_SOURCE" --output "$POLICY_TARGET" --library-file "$ADAPTER"; then
+  if "$POLICY_TOOL" "$POLICY_SOURCE" "$POLICY_TARGET" "$ADAPTER"; then
     echo "$POLICY_SOURCE" > /data/adb/rysound/audio_policy/source_path
-    ui_print '- RySound audio policy overlay generated'
+    ui_print '- Native Rust audio policy overlay generated'
   else
     rm -f "$POLICY_TARGET"
     ui_print '- Audio policy registration skipped safely; stock policy retained'
   fi
 else
-  ui_print '- Audio policy registration unavailable; stock policy retained'
+  ui_print '- Native policy utility or audio policy unavailable; stock policy retained'
 fi
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/service.sh" 0 0 0755
 [ -f "$MODPATH/bin/rysoundd_arm64" ] && set_perm "$MODPATH/bin/rysoundd_arm64" 0 0 0755
 [ -f "$MODPATH/bin/rysoundd_arm" ] && set_perm "$MODPATH/bin/rysoundd_arm" 0 0 0755
+[ -f "$MODPATH/bin/rysound-policy-register_arm64" ] && set_perm "$MODPATH/bin/rysound-policy-register_arm64" 0 0 0755
+[ -f "$MODPATH/bin/rysound-policy-register_arm" ] && set_perm "$MODPATH/bin/rysound-policy-register_arm" 0 0 0755

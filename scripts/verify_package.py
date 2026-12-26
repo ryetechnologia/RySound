@@ -11,6 +11,7 @@ required = {
     "bin/rysoundd_arm64", "bin/rysoundd_arm",
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
     "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
+    "tools/collect_audio_device_diagnostics.sh",
 }
 
 
@@ -61,7 +62,7 @@ with zipfile.ZipFile(archive) as zf:
     prop_lines = {line.strip() for line in prop.splitlines()}
     if "id=rysound_universal" not in prop_lines or "versionCode=1402" not in prop_lines:
         raise SystemExit("module metadata mismatch")
-    for script in ("customize.sh", "service.sh", "uninstall.sh"):
+    for script in ("customize.sh", "service.sh", "uninstall.sh", "tools/collect_audio_device_diagnostics.sh"):
         data = zf.read(script)
         if data.startswith(b"\xef\xbb\xbf") or b"\r\n" in data:
             raise SystemExit(f"invalid encoding or CRLF line endings: {script}")

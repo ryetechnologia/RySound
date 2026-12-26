@@ -142,10 +142,20 @@ fn property(name: &str) -> String {
         .unwrap_or_default()
 }
 
+fn command_output(program: &str, args: &[&str]) -> String {
+    std::process::Command::new(program).args(args).output().ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "unknown".into())
+}
+
 fn platform_diagnostics() -> Value {
-    // File presence is diagnostic only; it does not prove effect loading or attachment.
-    let candidates = [
-        "/vendor/etc/audio_effects.xml",
+    // File presence and SELinux labels are diagnostic only; neither proves
+    // that a permitted daemon-to-audio-server IPC route exists.
+    let daemon_selinux_context = command_output("id", &["-Z"]);
+    let selinux_mode = command_output("getenforce", &[]);
+    let candidates = [        "/vendor/etc/audio_effects.xml",
         "/odm/etc/audio_effects.xml",
         "/system/etc/audio_effects.xml",
         "/vendor/etc/audio_effects.conf",
@@ -158,6 +168,8 @@ fn platform_diagnostics() -> Value {
         "android_sdk": property("ro.build.version.sdk"),
         "cpu_abi": property("ro.product.cpu.abi"),
         "hardware": property("ro.hardware"),
+        "selinux_mode": selinux_mode,
+        "daemon_selinux_context": daemon_selinux_context,
         "audio_effect_config_files": found,
         "legacy_adapter_shipped": false,
         "integration_state": "not_integrated",

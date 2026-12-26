@@ -5,6 +5,9 @@ set +e
 MODDIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 AUDIOSERVER_PID="$(pidof audioserver 2>/dev/null | awk '{print $1}')"
 DAEMON_PID="$(cat /data/adb/rysound/service.pid 2>/dev/null)"
+case "$DAEMON_PID" in
+  ''|*[!0-9]*) DAEMON_PID="" ;;
+esac
 
 section() { printf '\n===== %s =====\n' "$1"; }
 show_file() {
@@ -36,11 +39,19 @@ else
 fi
 echo "Current shell PID=$"
 cat "/proc/$/attr/current" 2>/dev/null
-if [ -n "$DAEMON_PID" ] && [ -r "/proc/$DAEMON_PID/attr/current" ]; then
-  printf "RySound daemon context: "
-  cat "/proc/$DAEMON_PID/attr/current"
+if [ -n "$DAEMON_PID" ] && [ -r "/proc/$DAEMON_PID/cmdline" ]; then
+  DAEMON_CMD="$(tr '\000' ' ' < "/proc/$DAEMON_PID/cmdline" 2>/dev/null)"
+  case "$DAEMON_CMD" in
+    *rysoundd*)
+      printf "RySound daemon context: "
+      cat "/proc/$DAEMON_PID/attr/current" 2>/dev/null
+      ;;
+    *)
+      echo "PID file does not identify a live rysoundd process."
+      ;;
+  esac
 else
-  echo "Cannot read RySound daemon context (service may not be running)."
+  echo "Cannot read RySound daemon process (service may not be running)."
 fi
 
 section "Packaged adapter libraries"

@@ -1,0 +1,6 @@
+id=rysound_universal
+name=RySound Universal
+version=1.3.0-foundation
+versionCode=1300
+author=ryetechnologia
+description=Portable DSP core foundation; Android audio pipeline hook not yet active.

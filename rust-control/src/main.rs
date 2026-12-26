@@ -76,8 +76,8 @@ impl Engine {
     fn apply(&self, profile: &Profile) -> bool {
         if !self.loaded { return false; }
         unsafe {
-            let a = self.set_gain.map(|f| f(profile.gain_db).eq(&0)).unwrap_or(false);
-            let b = self.set_limiter.map(|f| f(profile.limiter_ceiling).eq(&0)).unwrap_or(false);
+            let a = self.set_gain.map(|f| f(profile.gain_db) == 0).unwrap_or(false);
+            let b = self.set_limiter.map(|f| f(profile.limiter_ceiling) == 0).unwrap_or(false);
             a && b
         }
     }

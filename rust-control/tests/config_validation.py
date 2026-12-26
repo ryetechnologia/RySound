@@ -8,6 +8,6 @@ for token in ['"/api/status"', '"/api/settings"', 'playback_hook_active', 'MAX_B
     assert token in source, f"missing backend contract: {token}"
 for token in ['/api/status', '/api/settings', 'id="profile"', 'id="gain"', 'id="ceiling"', 'setInterval']:
     assert token in ui, f"missing UI contract: {token}"
-for token in ['engine_library_loaded', 'playback_note', 'Apply settings', 'DSP core package']:
+for token in ['dsp_core_shipped', 'playback_note', 'Apply settings', 'DSP core package']:
     assert token in ui, f"missing UI status/control: {token}"
 print("Rust control/UI contract checks: PASS")

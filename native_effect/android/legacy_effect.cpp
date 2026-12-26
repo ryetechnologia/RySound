@@ -304,7 +304,7 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             if (!command_data || command_size < sizeof(effect_param_t))
                 return -EINVAL;
             const auto* request = static_cast<const effect_param_t*>(command_data);
-            if (request->psize != sizeof(uint32_t) || request->vsize != 0 ||
+            if (request->psize != sizeof(uint32_t) || request->vsize != sizeof(float) ||
                 command_size != sizeof(effect_param_t) + sizeof(uint32_t))
                 return -EINVAL;
 

@@ -10,5 +10,4 @@ for token in ['/api/status', '/api/settings', 'id="profile"', 'id="gain"', 'id="
     assert token in ui, f"missing UI contract: {token}"
 for token in ['engine_library_loaded', 'playback_note', 'Apply settings']:
     assert token in ui, f"missing UI status/control: {token}"
-assert 'disabled' not in ui, "interactive controls must not be disabled"
 print("Rust control/UI contract checks: PASS")

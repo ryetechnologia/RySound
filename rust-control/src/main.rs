@@ -2,15 +2,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::ffi::{c_char, c_int, c_void, CString};
-use std::fs;
-use std::io::{Read, Write};
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 use std::thread;
 
 const MAX_BODY: usize = 16 * 1024;
 const MAX_HEADER: usize = 8 * 1024;
+const SHARED_STATE_MAGIC: u32 = 0x3159_5352; // RYS1
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Profile {
@@ -86,6 +87,8 @@ impl Engine {
 struct App {
     root: PathBuf,
     config_path: PathBuf,
+    state_path: PathBuf,
+    state_ready: AtomicBool,
     config: Mutex<Config>,
     engine: Engine,
 }
@@ -102,6 +105,37 @@ fn load_config(path: &Path) -> Config {
     fs::read(path).ok()
         .and_then(|v| serde_json::from_slice::<Config>(&v).ok())
         .unwrap_or_default()
+}
+
+// Shared 20-byte seqlock record. AudioEffect maps it read-only and reads it
+// without file I/O or locks from the real-time processing callback.
+fn write_shared_state(path: &Path, profile: &Profile) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    let mut file = OpenOptions::new().read(true).write(true).create(true).open(path)?;
+    file.set_len(20)?;
+    let mut seq_bytes = [0u8; 4];
+    file.seek(SeekFrom::Start(0))?;
+    let current = if file.read_exact(&mut seq_bytes).is_ok() {
+        u32::from_le_bytes(seq_bytes)
+    } else { 0 };
+    let odd = if current & 1 == 0 { current.wrapping_add(1) } else { current.wrapping_add(2) };
+    let even = odd.wrapping_add(1);
+    file.seek(SeekFrom::Start(0))?;
+    file.write_all(&odd.to_le_bytes())?;
+    file.seek(SeekFrom::Start(4))?;
+    file.write_all(&SHARED_STATE_MAGIC.to_le_bytes())?;
+    file.write_all(&profile.gain_db.to_bits().to_le_bytes())?;
+    file.write_all(&profile.limiter_ceiling.to_bits().to_le_bytes())?;
+    file.write_all(&1u32.to_le_bytes())?;
+    file.seek(SeekFrom::Start(0))?;
+    file.write_all(&even.to_le_bytes())?;
+    file.sync_data()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o644))?;
+    }
+    Ok(())
 }
 
 fn response(stream: &mut TcpStream, status: &str, mime: &str, body: &[u8]) {
@@ -170,6 +204,7 @@ fn status(app: &App) -> Value {
         "ok": true,
         "service": "running",
         "engine_library_loaded": app.engine.loaded,
+        "shared_state_ready": app.state_ready.load(Ordering::Relaxed),
         "playback_hook_active": false,
         "playback_note": "DSP library controls are available, but Android playback integration is not registered on this device build.",
         "active_profile": cfg.active_profile,
@@ -214,8 +249,10 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
         let active = cfg.profiles.get(profile_name).cloned().unwrap();
         drop(cfg);
         let applied = app.engine.apply(&active);
+        let shared = write_shared_state(&app.state_path, &active).is_ok();
+        app.state_ready.store(shared, Ordering::Relaxed);
         json_response(&mut stream, "200 OK", json!({
-            "ok": true, "saved": saved, "engine_applied": applied,
+            "ok": true, "saved": saved, "engine_applied": applied, "shared_state_written": shared,
             "playback_hook_active": false,
             "message": if applied { "Settings stored and passed to DSP core; playback hook is not registered." } else { "Settings stored; DSP library is unavailable and playback hook is not registered." }
         }));
@@ -261,11 +298,14 @@ fn main() {
     let root = PathBuf::from(arg_value(&args, "--root", "/data/adb/modules/rysound_universal/webroot"));
     let config_path = PathBuf::from(arg_value(&args, "--config", "/data/adb/rysound/config.json"));
     let library_path = PathBuf::from(arg_value(&args, "--library", "/data/adb/rysound/lib/libsounduniversal.so"));
+    let state_path = PathBuf::from(arg_value(&args, "--state", "/data/misc/audio/rysound_state.bin"));
     let bind = arg_value(&args, "--bind", "127.0.0.1:8765");
     let config = load_config(&config_path);
     let engine = Engine::load(&library_path);
     if let Some(active) = config.profiles.get(&config.active_profile) { let _ = engine.apply(active); }
-    let app = Arc::new(App { root, config_path, config: Mutex::new(config), engine });
+    let active = config.profiles.get(&config.active_profile).cloned().unwrap_or_default();
+    let state_ready = write_shared_state(&state_path, &active).is_ok();
+    let app = Arc::new(App { root, config_path, state_path, state_ready: AtomicBool::new(state_ready), config: Mutex::new(config), engine });
     let listener = TcpListener::bind(&bind).unwrap_or_else(|e| {
         eprintln!("RySound cannot bind {bind}: {e}");
         std::process::exit(2);

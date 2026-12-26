@@ -30,7 +30,7 @@ required_api = [
     "case EFFECT_CMD_SET_PARAM", "case EFFECT_CMD_SET_PARAM_DEFERRED",
     "case EFFECT_CMD_SET_PARAM_COMMIT", "case EFFECT_CMD_GET_PARAM",
     "sizeof(effect_param_t)", "padded_param_size", "parameter_id == 1",
-    "parameter_id == 2", "gain_db_bits", "limiter_bits",
+    "parameter_id == 2", "request->vsize != sizeof(float)", "gain_db_bits", "limiter_bits",
     "pending_gain", "pending_limiter_valid", "command_size > 65536u",
     "rysound_state_set_limiter", "frames != output->frameCount",
     "#include <cmath>", "parameter_command_status(command",

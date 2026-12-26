@@ -33,6 +33,8 @@ jobs:
           sh -n native_effect/build_aosp_adapter.sh
           sh -n service.sh
           sh -n uninstall.sh
+      - name: Test service lifecycle safeguards
+        run: python3 scripts/test_service_lifecycle.py
       - name: Rust host unit tests
         run: cargo test --manifest-path rust-control/Cargo.toml
       - name: Rust daemon HTTP smoke test

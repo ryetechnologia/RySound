@@ -22,17 +22,27 @@ constexpr effect_uuid_t kUuid = {
     {0x52, 0x59, 0x53, 0x4e, 0x44, 0x01}
 };
 
-const effect_descriptor_t kDescriptor = {
-    .type = kUuid,
-    .uuid = kUuid,
-    .apiVersion = EFFECT_CONTROL_API_VERSION,
-    .flags = EFFECT_FLAG_TYPE_INSERT | EFFECT_FLAG_INSERT_LAST |
-             EFFECT_FLAG_INPUT_DIRECT | EFFECT_FLAG_OUTPUT_DIRECT,
-    .cpuLoad = 5,
-    .memoryUsage = 256,
-    .name = "RySound Universal",
-    .implementor = "ryetechnologia"
+const effect_descriptor_t make_descriptor() {
+    effect_descriptor_t d{};
+    d.type = kUuid;
+    d.uuid = kUuid;
+    d.apiVersion = EFFECT_CONTROL_API_VERSION;
+    d.flags = EFFECT_FLAG_TYPE_INSERT | EFFECT_FLAG_INSERT_LAST |
+              EFFECT_FLAG_INPUT_DIRECT | EFFECT_FLAG_OUTPUT_DIRECT;
+    d.cpuLoad = 5;
+    d.memoryUsage = 256;
+    std::strncpy(d.name, "RySound Universal", sizeof(d.name) - 1);
+    std::strncpy(d.implementor, "ryetechnologia", sizeof(d.implementor) - 1);
+    return d;
+}
+const effect_descriptor_t kDescriptor = make_descriptor();
+
+struct RysoundParam {
+    uint32_t id;
+    float value;
 };
+constexpr uint32_t kSetGainCommand = EFFECT_CMD_FIRST_PROPRIETARY + 1;
+constexpr uint32_t kSetLimiterCommand = EFFECT_CMD_FIRST_PROPRIETARY + 2;
 
 struct EffectModule {
     const effect_interface_s* itfe = nullptr;
@@ -142,6 +152,16 @@ int32_t effect_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
         case EFFECT_CMD_RESET:
             rysound_reset();
             return 0;
+        case kSetGainCommand:
+        case kSetLimiterCommand: {
+            if (!cmdData || cmdSize != sizeof(RysoundParam))
+                return -EINVAL;
+            const auto* param = static_cast<const RysoundParam*>(cmdData);
+            status = (cmd == kSetGainCommand)
+                ? rysound_set_gain(param->value)
+                : rysound_set_limiter(param->value);
+            return reply_status(replySize, replyData, status);
+        }
         default:
             return -ENOSYS;
     }
@@ -154,10 +174,10 @@ int32_t effect_get_descriptor(effect_handle_t self, effect_descriptor_t* desc) {
 }
 
 const effect_interface_s kInterface = {
-    .process = effect_process,
-    .command = effect_command,
-    .get_descriptor = effect_get_descriptor,
-    .process_reverse = nullptr
+    effect_process,
+    effect_command,
+    effect_get_descriptor,
+    nullptr
 };
 
 int32_t create_effect(const effect_uuid_t* uuid, int32_t, int32_t,
@@ -189,12 +209,12 @@ int32_t get_descriptor(const effect_uuid_t* uuid, effect_descriptor_t* desc) {
 extern "C" {
 __attribute__((visibility("default")))
 audio_effect_library_t AELI = {
-    .tag = AUDIO_EFFECT_LIBRARY_TAG,
-    .version = EFFECT_LIBRARY_API_VERSION,
-    .name = "RySound Universal Effect Library",
-    .implementor = "ryetechnologia",
-    .create_effect = create_effect,
-    .release_effect = release_effect,
-    .get_descriptor = get_descriptor
+    AUDIO_EFFECT_LIBRARY_TAG,
+    EFFECT_LIBRARY_API_VERSION,
+    "RySound Universal Effect Library",
+    "ryetechnologia",
+    create_effect,
+    release_effect,
+    get_descriptor
 };
 }

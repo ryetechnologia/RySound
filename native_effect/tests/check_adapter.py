@@ -32,6 +32,7 @@ required_api = [
     "parameter_id == 2", "gain_db_bits", "limiter_bits",
     "pending_gain", "pending_limiter_valid", "command_size > 65536u",
     "rysound_state_set_limiter", "frames != output->frameCount",
+    "#include <cmath>", "parameter_command_status(command",
 ]
 required_header = [
     "rysound_state_t", "rysound_state_init", "rysound_state_process",
@@ -46,6 +47,17 @@ for token in required_api:
 for token in required_header:
     if token not in header:
         raise SystemExit(f"engine header missing state API: {token}")
+
+deferred_start = src.index("case EFFECT_CMD_SET_PARAM:\\n        case EFFECT_CMD_SET_PARAM_DEFERRED:")
+deferred_end = src.index("case EFFECT_CMD_SET_PARAM_COMMIT:", deferred_start)
+deferred_block = src[deferred_start:deferred_end]
+if "reply_status(reply_size, reply_data" in deferred_block:
+    raise SystemExit("SET_PARAM_DEFERRED must not write a status reply; its reply size is zero")
+get_start = src.index("case EFFECT_CMD_GET_PARAM:")
+get_end = src.index("case EFFECT_CMD_FIRST_PROPRIETARY", get_start)
+get_block = src[get_start:get_end]
+if "reply_status(reply_size, reply_data" in get_block:
+    raise SystemExit("GET_PARAM errors must not use the SET_PARAM integer status reply")
 
 if "std::vector<float>" in src or "scratch.swap" in src:
     raise SystemExit("Audio callback scratch storage must not be reallocated by SET_CONFIG")

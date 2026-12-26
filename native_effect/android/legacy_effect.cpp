@@ -66,6 +66,7 @@ struct EffectModule {
     // Non-blocking exclusive gate prevents concurrent callbacks from racing on
     // the per-instance PCM16 scratch buffer or racing SET_CONFIG with process().
     std::atomic_flag processing = ATOMIC_FLAG_INIT;
+    std::atomic_flag config_access = ATOMIC_FLAG_INIT;
     std::atomic<uint32_t> audio_config_bits{0};
     // Fixed-capacity storage avoids reallocating while an audio callback may
     // still be in flight after a control-thread DISABLE/SET_CONFIG sequence.
@@ -166,8 +167,12 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
         case EFFECT_CMD_INIT:
             if (command_size != 0 || !reply_size || !reply_data ||
                 *reply_size < sizeof(int32_t)) return -EINVAL;
-            if (instance->processing.test_and_set(std::memory_order_acquire))
+            if (instance->config_access.test_and_set(std::memory_order_acquire))
                 return reply_status(reply_size, reply_data, -EBUSY);
+            if (instance->processing.test_and_set(std::memory_order_acquire)) {
+                instance->config_access.clear(std::memory_order_release);
+                return reply_status(reply_size, reply_data, -EBUSY);
+            }
             instance->enabled.store(false, std::memory_order_release);
             instance->configured.store(false, std::memory_order_release);
             instance->audio_config_bits.store(0, std::memory_order_release);
@@ -175,6 +180,7 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             instance->pending_gain = false;
             instance->pending_limiter_valid = false;
             instance->processing.clear(std::memory_order_release);
+            instance->config_access.clear(std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
 
         case EFFECT_CMD_SET_CONFIG: {
@@ -219,13 +225,18 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                 return reply_status(reply_size, reply_data, -EINVAL);
             }
 
-            if (instance->processing.test_and_set(std::memory_order_acquire))
+            if (instance->config_access.test_and_set(std::memory_order_acquire))
                 return reply_status(reply_size, reply_data, -EBUSY);
+            if (instance->processing.test_and_set(std::memory_order_acquire)) {
+                instance->config_access.clear(std::memory_order_release);
+                return reply_status(reply_size, reply_data, -EBUSY);
+            }
             instance->config = *config;
             instance->audio_config_bits.store((input_format << 8) | input_channels,
                                               std::memory_order_release);
             instance->configured.store(true, std::memory_order_release);
             instance->processing.clear(std::memory_order_release);
+            instance->config_access.clear(std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
         }
 
@@ -235,15 +246,15 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                 return -ENOSYS;
             if (!reply_size || !reply_data || *reply_size < sizeof(effect_config_t))
                 return -EINVAL;
-            if (instance->processing.test_and_set(std::memory_order_acquire))
+            if (instance->config_access.test_and_set(std::memory_order_acquire))
                 return -EBUSY;
             if (!instance->configured.load(std::memory_order_acquire)) {
-                instance->processing.clear(std::memory_order_release);
+                instance->config_access.clear(std::memory_order_release);
                 return -ENOSYS;
             }
             std::memcpy(reply_data, &instance->config, sizeof(effect_config_t));
             *reply_size = sizeof(effect_config_t);
-            instance->processing.clear(std::memory_order_release);
+            instance->config_access.clear(std::memory_order_release);
             return 0;
         }
 

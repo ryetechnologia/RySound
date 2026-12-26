@@ -7,14 +7,14 @@ RySound is an Android root-manager module with a lightweight Rust HTTP control s
 - Loopback-only HTTP listener at `127.0.0.1:8765`, with an eight-client concurrency ceiling.
 - WebUI with four profiles, preamp gain, limiter ceiling, service status, and persistent settings.
 - Portable DSP core for Android ARM64 and ARMv7, with bounded gain, finite-value sanitization, and a soft-knee limiter.
-- Legacy AudioEffect adapter source and AOSP build target, kept separate from the generic root ZIP because its ABI must match the target ROM.
+- Legacy AudioEffect adapter shared libraries linked for ARM64 and ARMv7 against real AOSP headers and included in the preview ZIP.
 - Root-manager installer scripts and package validation.
 
 ## Playback integration status
 
-The packaged DSP core is a standalone shared library. The Rust control daemon and Android audio server are separate processes, so changing the daemon's copy of DSP parameters does **not** change the audio server's copy. The previous file-based bridge was removed because access and SELinux labeling under `/data/misc/audio` cannot be assumed safe or portable.
+The preview ZIP now contains separately linked ARM64 and ARMv7 legacy AudioEffect adapter libraries. The Rust control daemon and Android audio server are separate processes, so changing the daemon's copy of DSP parameters does **not** change the audio server's copy. The previous file-based bridge was removed because access and SELinux labeling under `/data/misc/audio` cannot be assumed safe or portable.
 
-Therefore, the WebUI currently saves profile settings but does not alter live Android playback. The legacy adapter can process audio when built against matching platform headers and registered/attached by the ROM's audio-effects policy, but this adapter is not included as a prebuilt in the generic module ZIP.
+Therefore, the WebUI currently saves profile settings but does not alter live Android playback. Including and linking the adapter does not register it with AudioFlinger: the target ROM must explicitly load the matching library through its existing audio-effects policy, and its SELinux rules must permit the resulting runtime behavior. The generic module deliberately does not overwrite device audio-effects XML or claim playback activation.
 
 ## Open the WebUI
 
@@ -53,8 +53,8 @@ CI builds the portable DSP core and Rust daemons for ARM64 and ARMv7, then valid
 
 ## Remaining release gates
 
-1. Build the legacy adapter against the exact target ROM's platform headers.
-2. Register and attach the effect using that ROM's audio-effects schema.
+1. Validate the NDK-linked adapter against the exact target ROM's platform headers and ABI.
+2. Register and attach the effect using that ROM's audio-effects schema, without replacing its existing policy.
 3. Validate real playback, routing, latency, stability, and SELinux behavior on the device.
 4. Implement AIDL effect-provider support as the final integration phase.
 

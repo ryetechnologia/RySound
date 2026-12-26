@@ -67,12 +67,19 @@ int32_t reply_status(uint32_t* replySize, void* replyData, int32_t status) {
 
 int32_t effect_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_t* out) {
     auto* m = module(self);
-    if (!m || !m->enabled || !m->configured || !in || !out || !in->raw || !out->raw)
+    if (!m || !m->configured || !in || !out || !in->raw || !out->raw)
         return -EINVAL;
     const size_t frames = std::min(in->frameCount, out->frameCount);
     if (!frames || frames > kMaxFrames || !m->channels || m->channels > kMaxChannels)
         return -EINVAL;
     const size_t samples = frames * m->channels;
+    if (!m->enabled) {
+        const size_t sampleBytes = (m->format == AUDIO_FORMAT_PCM_FLOAT) ? sizeof(float) :
+                                   (m->format == AUDIO_FORMAT_PCM_16_BIT) ? sizeof(int16_t) : 0;
+        if (!sampleBytes) return -ENOSYS;
+        if (in->raw != out->raw) std::memmove(out->raw, in->raw, samples * sampleBytes);
+        return 0;
+    }
 
     if (m->format == AUDIO_FORMAT_PCM_FLOAT) {
         if (in->raw != out->raw)

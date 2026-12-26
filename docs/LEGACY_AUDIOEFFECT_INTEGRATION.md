@@ -17,7 +17,14 @@ Build `native_effect/android/legacy_effect.cpp` only inside an initialized sourc
 
 Do not replace an existing `audio_effects.xml`. Review the target ROM's schema, library path, UUID declarations, linker namespace, SELinux policy, and effect attachment mechanism. A configuration fragment is not a drop-in replacement. Never copy a library built against another ROM into a device's vendor partition.
 
-The adapter still requires a verified control channel from the Rust settings service to the audio-server effect instance. No shared-state file bridge is used: a daemon's process memory is not shared with AudioFlinger, and generic access to audio-server-owned paths cannot be assumed.
+The adapter implements the legacy command-side parameter contract:
+- Parameter ID 1: preamp gain in dB, bounded to -24..+12.
+- Parameter ID 2: limiter ceiling, bounded to >0.05..1.0.
+- `EFFECT_CMD_GET_PARAM` reads the currently applied values.
+- `EFFECT_CMD_SET_PARAM_DEFERRED` stages a value and `EFFECT_CMD_SET_PARAM_COMMIT` applies staged values.
+- Parameter replies follow the legacy AudioEffect command ABI, including 32-bit value alignment.
+
+This command API is usable only by a client that already owns a valid AudioEffect handle. It does **not** connect the WebUI daemon to the audio-server effect instance. The adapter still requires a verified control channel from the Rust settings service to the audio-server effect instance. No shared-state file bridge is used: a daemon's process memory is not shared with AudioFlinger, and generic access to audio-server-owned paths cannot be assumed.
 
 ## Compatibility policy
 
@@ -31,6 +38,7 @@ The adapter still requires a verified control channel from the Rust settings ser
 
 1. Compile the adapter against exact target ROM headers.
 2. Validate descriptor UUIDs, library loading, policy registration, and attachment.
-3. Establish a supported settings/control path without real-time file I/O or callback locks.
-4. Test real playback, routing changes, formats, latency, stability, and SELinux behavior.
-5. Implement AIDL provider/control support only after legacy-route work is complete.
+3. Verify SET/GET/DEFERRED/COMMIT parameter transactions with a real framework AudioEffect client.
+4. Establish a supported settings/control path without real-time file I/O or callback locks.
+5. Test real playback, routing changes, formats, latency, stability, and SELinux behavior.
+6. Implement AIDL provider/control support only after legacy-route work is complete.

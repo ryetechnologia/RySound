@@ -497,7 +497,7 @@ mod tests {
         ];
         for body in invalid_bodies {
             let request = format!(
-                "POST /api/settings HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\n\\r\\n{}",
+                "POST /api/settings HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
                 body.len(), body
             );
             let response = exercise_http(Arc::clone(&app), &request);

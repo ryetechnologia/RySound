@@ -14,6 +14,7 @@ REQUIRED = {
     "config/default.json", "webroot/index.html",
     "bin/rysoundd_arm64", "bin/rysoundd_arm",
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
+    "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
 }
 VALID_CONFIG = {
     "schema": 1,
@@ -37,6 +38,8 @@ def make_archive(path, mutate=None):
         "bin/rysoundd_arm": b"\x7fELFarm",
         "lib/sounduniversal_arm64.so": b"\x7fELFarm64",
         "lib/sounduniversal_arm.so": b"\x7fELFarm",
+        "lib/effect_rysound_arm64.so": b"\x7fELFarm64",
+        "lib/effect_rysound_arm.so": b"\x7fELFarm",
     }
     extra = []
     if mutate:

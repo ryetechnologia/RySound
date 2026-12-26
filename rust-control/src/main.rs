@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering}};
+use std::sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}};
 use std::thread;
 use std::time::Duration;
 
@@ -166,7 +166,6 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
         cfg.active_profile = profile_name.to_string();
         cfg.profiles.insert(profile_name.to_string(), Profile { gain_db: gain, limiter_ceiling: ceiling });
         let saved = save_config(&app.config_path, &cfg).is_ok();
-        let active = cfg.profiles.get(profile_name).cloned().unwrap();
         drop(cfg);
         json_response(&mut stream, "200 OK", json!({
             "ok": true, "saved": saved,

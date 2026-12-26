@@ -15,6 +15,11 @@
 #include <new>
 
 namespace {
+static_assert(std::atomic<bool>::is_always_lock_free,
+              "AudioEffect callback requires lock-free bool atomics");
+static_assert(std::atomic<uint32_t>::is_always_lock_free,
+              "AudioEffect callback requires lock-free 32-bit atomics");
+
 constexpr uint32_t kMaxFrames = 8192;
 constexpr uint32_t kMaxChannels = 8;
 // RySound implementation UUID: 9e4d6b20-7c31-4a91-a4d8-5259534e4401

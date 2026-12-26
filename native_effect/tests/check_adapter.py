@@ -26,6 +26,8 @@ required_api = [
     "std::array<float", "Fixed-capacity storage avoids reallocating",
     "std::memory_order_acquire",
     "rysound_state_process", "rysound_state_set_gain",
+    "case EFFECT_CMD_SET_PARAM", "sizeof(effect_param_t)",
+    "padded_param_size", "parameter_id == 1", "parameter_id == 2",
     "rysound_state_set_limiter", "frames != output->frameCount",
 ]
 required_header = [

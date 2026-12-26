@@ -2,7 +2,7 @@
 
 ## Current implementation boundary
 
-The repository contains a portable DSP core and a source-level legacy AudioEffect adapter. The generic root ZIP does **not** include a compiled legacy adapter and does not claim to process live playback.
+The repository contains a portable DSP core and an AOSP-header-compiled, NDK-linked legacy AudioEffect adapter for ARM64 and ARMv7. The preview root ZIP includes those adapter shared libraries, but it does **not** automatically register or activate them on a device and does not claim to process live playback.
 
 The Rust control daemon reports platform diagnostics:
 - Android SDK level and product ABI from Android system properties.
@@ -14,7 +14,7 @@ Finding an audio policy file is only an inventory signal. It does not prove that
 
 ## Legacy adapter build and registration
 
-Build `native_effect/android/legacy_effect.cpp` only inside an initialized source tree matching the exact target ROM and Android release. Use `native_effect/build_aosp_adapter.sh` after sourcing `build/envsetup.sh` and selecting the target product.
+CI compiles the adapter against current AOSP headers and links ARM64/ARMv7 Android shared libraries with no unresolved symbols. For a production device integration, also build `native_effect/android/legacy_effect.cpp` inside an initialized source tree matching the exact target ROM and Android release, using `native_effect/build_aosp_adapter.sh` after sourcing `build/envsetup.sh` and selecting the target product.
 
 Do not replace an existing `audio_effects.xml`. Review the target ROM's schema, library path, UUID declarations, linker namespace, SELinux policy, and effect attachment mechanism. A configuration fragment is not a drop-in replacement. Never copy a library built against another ROM into a device's vendor partition.
 

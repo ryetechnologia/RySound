@@ -22,15 +22,15 @@ required_api = [
     "effect_process", "effect_command", "create_effect",
     "release_effect", "get_descriptor", "audio_effect_library_t AELI",
     "audio_channel_count_from_in_mask", "audio_channel_count_from_out_mask",
-    "descriptor.type = kTypeUuid", "descriptor.uuid = kUuid",
+    "descriptor.type = kTypeUuid", "descriptor.uuid = kUuid", "EFFECT_FLAG_INSERT_ANY",
     "std::atomic<bool> configured", "std::atomic<bool> enabled",
     "std::array<float", "Fixed-capacity storage avoids reallocating",
     "std::memory_order_acquire",
-    "rysound_state_process", "rysound_state_set_gain",
+    "rysound_state_process", "rysound_state_set_gain", "rysound_state_set_params", "rysound_state_get_params",
     "case EFFECT_CMD_SET_PARAM", "case EFFECT_CMD_SET_PARAM_DEFERRED",
     "case EFFECT_CMD_SET_PARAM_COMMIT", "case EFFECT_CMD_GET_PARAM",
     "sizeof(effect_param_t)", "padded_param_size", "parameter_id == 1",
-    "parameter_id == 2", "request->vsize != sizeof(float)", "gain_db_bits", "limiter_bits",
+    "parameter_id == 2", "request->vsize != sizeof(float)", "rysound_state_get_params", "rysound_state_set_params",
     "pending_gain", "pending_limiter_valid", "command_size > 65536u",
     "rysound_state_set_limiter", "frames != output->frameCount",
     "case EFFECT_CMD_GET_CONFIG", "return -ENODATA;",
@@ -41,7 +41,7 @@ required_api = [
 ]
 required_header = [
     "rysound_state_t", "rysound_state_init", "rysound_state_process",
-    "rysound_state_set_gain", "rysound_state_set_limiter",
+    "rysound_state_set_gain", "rysound_state_set_limiter", "rysound_state_set_params", "rysound_state_get_params",
 ]
 for token in required_make:
     if token not in mk:
@@ -61,6 +61,12 @@ deferred_end = src.index("case EFFECT_CMD_SET_PARAM_COMMIT:", deferred_start)
 deferred_block = src[deferred_start:deferred_end]
 if "reply_status(reply_size, reply_data" in deferred_block:
     raise SystemExit("SET_PARAM_DEFERRED must not write a status reply; its reply size is zero")
+commit_start = src.index("case EFFECT_CMD_SET_PARAM_COMMIT:")
+commit_end = src.index("case EFFECT_CMD_GET_PARAM:", commit_start)
+commit_block = src[commit_start:commit_end]
+for token in ["command_size != 0", "rysound_state_set_params", "rysound_state_get_params"]:
+    if token not in commit_block:
+        raise SystemExit(f"SET_PARAM_COMMIT missing transactional contract: {token}")
 get_start = src.index("case EFFECT_CMD_GET_PARAM:")
 get_end = src.index("case EFFECT_CMD_FIRST_PROPRIETARY", get_start)
 get_block = src[get_start:get_end]

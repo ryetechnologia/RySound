@@ -15,7 +15,7 @@ REQUIRED = {
     "bin/rysoundd_arm64", "bin/rysoundd_arm",
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
     "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
-    "tools/collect_audio_device_diagnostics.sh",
+    "tools/collect_audio_device_diagnostics.sh", "scripts/register_audio_effects.py",
     "system/vendor/lib64/soundfx/libeffect_rysound.so",
     "system/vendor/lib/soundfx/libeffect_rysound.so",
 }

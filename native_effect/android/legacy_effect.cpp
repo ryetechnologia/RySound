@@ -51,7 +51,7 @@ const effect_descriptor_t make_descriptor() {
 const effect_descriptor_t kDescriptor = make_descriptor();
 
 struct EffectModule {
-    const effect_interface_s* itfe = nullptr; // Must remain first: handle ABI.
+    effect_interface_s* itfe = nullptr; // Must remain first: handle ABI.
     effect_config_t config{};
     rysound_state_t dsp{};
     // Deferred parameter staging is command-thread-only; process() never reads it.
@@ -384,7 +384,7 @@ int32_t effect_get_descriptor(effect_handle_t self, effect_descriptor_t* descrip
     return 0;
 }
 
-const effect_interface_s kInterface = {
+effect_interface_s kInterface = {
     effect_process,
     effect_command,
     effect_get_descriptor,
@@ -405,6 +405,22 @@ int32_t create_effect(const effect_uuid_t* uuid, int32_t, int32_t,
     *handle = reinterpret_cast<effect_handle_t>(&instance->itfe);
     return 0;
 }
+
+#if defined(EFFECT_LIBRARY_API_VERSION_3_1)
+// Android 16+ extends the library factory with a device-session entry point.
+// RySound is session/stream scoped, not device-session scoped; reject that
+// unsupported mode rather than silently ignoring the requested device.
+int32_t create_effect_3_1(const effect_uuid_t* uuid, int32_t session_id,
+                          int32_t io_id, int32_t device_id,
+                          effect_handle_t* handle) {
+    (void)device_id;
+    if (session_id == AUDIO_SESSION_DEVICE) {
+        if (handle) *handle = nullptr;
+        return -ENOSYS;
+    }
+    return create_effect(uuid, session_id, io_id, handle);
+}
+#endif
 
 int32_t release_effect(effect_handle_t handle) {
     auto* instance = module(handle);
@@ -431,5 +447,8 @@ audio_effect_library_t AELI = {
     create_effect,
     release_effect,
     get_descriptor
+#if defined(EFFECT_LIBRARY_API_VERSION_3_1)
+    , create_effect_3_1
+#endif
 };
 }

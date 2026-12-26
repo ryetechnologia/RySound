@@ -37,8 +37,13 @@ class RegistrationTests(unittest.TestCase):
         self.assertTrue(any(n.get("name") == "stock" for n in root.iter() if MOD.local(n.tag) == "effect"))
         self.assertTrue(any(n.get("type") == "music" for n in root.iter() if MOD.local(n.tag) == "stream"))
 
-    def test_alternate_default_namespace_is_preserved(self):
-        source = BASE.replace(b"audio_effects_conf/v2_0", b"audio_effects_conf/v2_0")
+    def test_prefixed_namespace_is_preserved(self):
+        source = BASE.replace(b'xmlns="http://schemas.android.com/audio/audio_effects_conf/v2_0"',
+                              b'xmlns:ae="http://schemas.android.com/audio/audio_effects_conf/v2_0"')
+        source = source.replace(b"<audio_effects_conf", b"<ae:audio_effects_conf")
+        source = source.replace(b"</audio_effects_conf>", b"</ae:audio_effects_conf>")
+        for tag in (b"libraries", b"library", b"effects", b"effect", b"postprocess", b"stream"):
+            source = source.replace(b"<" + tag, b"<ae:" + tag).replace(b"</" + tag, b"</ae:" + tag)
         out = MOD.merge(source, self.lib)
         self.assertIn(b"audio_effects_conf/v2_0", out)
 
@@ -51,7 +56,7 @@ class RegistrationTests(unittest.TestCase):
 
     def test_duplicate_uuid_conflict_rejected(self):
         bad = BASE.replace(b"11111111-1111-1111-1111-111111111111", UUID)
-        with self.assertRaisesRegex(ValueError, "UUID collision"):
+        with self.assertRaisesRegex(ValueError, "conflicting or duplicate RySound effect name/UUID"):
             MOD.merge(bad, self.lib)
 
     def test_conflicting_library_name_rejected(self):

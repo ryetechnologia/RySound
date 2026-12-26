@@ -11,6 +11,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <cmath>
 #include <new>
 
 namespace {
@@ -87,6 +88,15 @@ int32_t reply_status(uint32_t* replySize, void* replyData, int32_t status) {
     std::memcpy(replyData, &status, sizeof(status));
     *replySize = sizeof(status);
     return 0;
+}
+
+// SET_PARAM_DEFERRED is defined with a zero-byte reply. Report malformed or
+// unsupported deferred requests through the command return value instead of
+// trying to write the normal SET_PARAM status reply into a zero-byte buffer.
+int32_t parameter_command_status(uint32_t command, uint32_t* replySize,
+                                 void* replyData, int32_t status) {
+    if (command == EFFECT_CMD_SET_PARAM_DEFERRED) return status;
+    return reply_status(replySize, replyData, status);
 }
 
 int32_t effect_process(effect_handle_t self, audio_buffer_t* input,
@@ -218,11 +228,11 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             // boundary even when the parameter payload is not word-sized.
             if (!command_data || command_size < sizeof(effect_param_t) ||
                 command_size > 65536u)
-                return reply_status(reply_size, reply_data, -EINVAL);
+                return parameter_command_status(command, reply_size, reply_data, -EINVAL);
 
             const auto* param = static_cast<const effect_param_t*>(command_data);
             if (param->psize != sizeof(uint32_t) || param->vsize != sizeof(float))
-                return reply_status(reply_size, reply_data, -EINVAL);
+                return parameter_command_status(command, reply_size, reply_data, -EINVAL);
 
             const size_t padded_param_size =
                 ((static_cast<size_t>(param->psize) + sizeof(uint32_t) - 1) /
@@ -230,7 +240,7 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             const size_t required_size = sizeof(effect_param_t) +
                                          padded_param_size + param->vsize;
             if (required_size != command_size)
-                return reply_status(reply_size, reply_data, -EINVAL);
+                return parameter_command_status(command, reply_size, reply_data, -EINVAL);
 
             uint32_t parameter_id = 0;
             float value = 0.0f;
@@ -239,7 +249,7 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
 
             if (parameter_id == 1) {
                 if (!std::isfinite(value) || value < -24.0f || value > 12.0f)
-                    return reply_status(reply_size, reply_data, -EINVAL);
+                    return parameter_command_status(command, reply_size, reply_data, -EINVAL);
                 if (command == EFFECT_CMD_SET_PARAM_DEFERRED) {
                     instance->pending_gain_db = value;
                     instance->pending_gain = true;
@@ -248,11 +258,11 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                 const int32_t status = rysound_state_set_gain(&instance->dsp, value);
                 if (status == 0)
                     instance->gain_db_bits.store(float_bits(value), std::memory_order_relaxed);
-                return reply_status(reply_size, reply_data, status);
+                return parameter_command_status(command, reply_size, reply_data, status);
             }
             if (parameter_id == 2) {
                 if (!std::isfinite(value) || value <= 0.05f || value > 1.0f)
-                    return reply_status(reply_size, reply_data, -EINVAL);
+                    return parameter_command_status(command, reply_size, reply_data, -EINVAL);
                 if (command == EFFECT_CMD_SET_PARAM_DEFERRED) {
                     instance->pending_limiter = value;
                     instance->pending_limiter_valid = true;
@@ -261,9 +271,9 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                 const int32_t status = rysound_state_set_limiter(&instance->dsp, value);
                 if (status == 0)
                     instance->limiter_bits.store(float_bits(value), std::memory_order_relaxed);
-                return reply_status(reply_size, reply_data, status);
+                return parameter_command_status(command, reply_size, reply_data, status);
             }
-            return reply_status(reply_size, reply_data, -EINVAL);
+            return parameter_command_status(command, reply_size, reply_data, -EINVAL);
         }
 
         case EFFECT_CMD_SET_PARAM_COMMIT: {
@@ -291,7 +301,7 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             const auto* request = static_cast<const effect_param_t*>(command_data);
             if (request->psize != sizeof(uint32_t) || request->vsize != 0 ||
                 command_size != sizeof(effect_param_t) + sizeof(uint32_t))
-                return reply_status(reply_size, reply_data, -EINVAL);
+                return -EINVAL;
 
             uint32_t parameter_id = 0;
             std::memcpy(&parameter_id, request->data, sizeof(parameter_id));
@@ -301,7 +311,7 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             } else if (parameter_id == 2) {
                 value = bits_float(instance->limiter_bits.load(std::memory_order_relaxed));
             } else {
-                return reply_status(reply_size, reply_data, -EINVAL);
+                return -EINVAL;
             }
 
             const uint32_t needed = static_cast<uint32_t>(

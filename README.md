@@ -1,37 +1,36 @@
-# RySound Universal — v1.3.0 Foundation
+# RySound Universal — v1.3.1 Foundation
 
-This branch is a clean foundation rebuild for the RySound Android root module.
+This branch is a conservative foundation rebuild. It is not yet a working system-wide audio enhancer.
 
 ## Included
-- C++17 DSP core with a small exported C ABI.
-- Gain control (-24 dB to +12 dB), finite-sample sanitization, and output ceiling.
-- Android NDK build script targeting ARM64 and ARMv7.
-- Conservative root module metadata and runtime scripts.
-- Host-side DSP unit test.
-- CI workflow for host tests, both Android ABI builds, ZIP packaging, and SHA-256.
+- C++17 DSP core and exported C ABI.
+- Gain control, finite-value sanitization, and output ceiling.
+- ARM64 and ARMv7 Android NDK builds.
+- Root module metadata and non-invasive runtime staging.
+- Recovery/root-manager installer entrypoints.
+- Host DSP tests, shell syntax checks, archive structure validation, and SHA-256 output.
 
-## Critical status
-This is **not yet an active system-wide audio enhancement**. The native library is staged under `/data/adb/rysound/lib`; no Android AudioEffect is registered and no AudioFlinger/HAL hook is installed. Playback is not modified by this foundation package.
+## Important limitation
+The service only stages the native library under `/data/adb/rysound/lib`. No Android AudioEffect is registered, no AudioFlinger/HAL hook is installed, and playback is not modified. The WebUI is a static preview, not a connected control surface.
 
-A real Android audio integration must be implemented and verified against the actual audio-effect interfaces and policy on each supported Android/vendor stack. A generic vendor hook cannot safely be assumed to work across devices.
+The installer entrypoint uses Magisk's module installer interface. Compatibility with KernelSU/APatch recovery flows still requires separate validation; install only through a root manager that explicitly accepts the package format. This package is a development foundation and should not be treated as a functional audio enhancement release.
 
-## Build
-Run host tests:
+## Tests
 ```sh
 sh native_effect/tests/run_host.sh
-```
-Build Android libraries:
-```sh
-export ANDROID_NDK_HOME=/path/to/android-ndk
-sh native_effect/build_android.sh
+sh -n customize.sh
+sh -n service.sh
+sh -n uninstall.sh
+python3 scripts/verify_package.py path/to/module.zip
 ```
 
 ## Safety
-The service only stages the shared library. It does not modify vendor/system partitions, audio policy, SELinux policy, or boot images. Uninstall removes only `/data/adb/rysound`.
+No vendor/system partitions, audio policy, SELinux policy, boot images, or user audio settings are modified. Uninstall removes only `/data/adb/rysound`.
 
-## Next engineering gates
-1. Verify CI host tests and both NDK ABI builds.
-2. Implement a real Android AudioEffect integration layer with version-specific interfaces.
-3. Validate registration, routing, latency, CPU use, and recovery on physical devices.
-4. Build the native app and Rust control UI after the engine control API is stable.
-5. Add AIDL support as the final integration stage after legacy/HIDL paths and the device matrix are proven.
+## Remaining engineering gates
+1. Android AudioEffect integration with version-specific interfaces and routing.
+2. Real connected control service and profile persistence.
+3. Native launcher APK.
+4. Rust control backend / WebUI replacement, once the control protocol is stable.
+5. Physical-device testing across Android versions and vendor HALs.
+6. AIDL integration as the final stage after legacy/HIDL paths and device matrix validation.

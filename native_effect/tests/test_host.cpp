@@ -5,7 +5,7 @@
 #include <atomic>
 #include <thread>
 int main() {
-    assert(rysound_abi_version() == 0x00010000u);
+    assert(rysound_abi_version() == 0x00020000u);
     rysound_reset();
 
     float x[] = {0.5f, -0.5f, 2.0f, -2.0f};
@@ -67,9 +67,8 @@ int main() {
     assert(rysound_process(x, 1, 0) == -1);
     assert(rysound_process(x, 1, 9) == -1);
 
-    // Parameter updates run on a control thread while process() runs on the
-    // audio thread. The DSP state publishes float bit patterns atomically;
-    // this stress test guards that contract without adding callback locks.
+    // Paired settings publish through one lock-free 32-bit snapshot.
+    // Readers must never observe a combination not submitted as one transaction.
     rysound_state_t concurrent{};
     rysound_state_init(&concurrent);
     std::atomic<bool> concurrent_failed{false};
@@ -77,8 +76,24 @@ int main() {
         for (int i = 0; i < 20000; ++i) {
             const float gain = (i & 1) ? 6.0f : -6.0f;
             const float ceiling = (i & 1) ? 0.90f : 0.98f;
-            if (rysound_state_set_gain(&concurrent, gain) != 0 ||
-                rysound_state_set_limiter(&concurrent, ceiling) != 0) {
+            if (rysound_state_set_params(&concurrent, gain, ceiling) != 0) {
+                concurrent_failed.store(true, std::memory_order_relaxed);
+                break;
+            }
+        }
+    });
+    std::thread observer([&] {
+        for (int i = 0; i < 20000; ++i) {
+            float gain = 0.0f;
+            float ceiling = 0.0f;
+            if (rysound_state_get_params(&concurrent, &gain, &ceiling) != 0) {
+                concurrent_failed.store(true, std::memory_order_relaxed);
+                break;
+            }
+            const bool initial = std::fabs(gain) < 0.001f && std::fabs(ceiling - 0.98f) < 0.00002f;
+            const bool positive = std::fabs(gain - 6.0f) < 0.001f && std::fabs(ceiling - 0.90f) < 0.00002f;
+            const bool negative = std::fabs(gain + 6.0f) < 0.001f && std::fabs(ceiling - 0.98f) < 0.00002f;
+            if (!initial && !positive && !negative) {
                 concurrent_failed.store(true, std::memory_order_relaxed);
                 break;
             }
@@ -102,8 +117,18 @@ int main() {
         }
     });
     control.join();
+    observer.join();
     audio.join();
     assert(!concurrent_failed.load(std::memory_order_relaxed));
 
+    float committed_gain = 0.0f;
+    float committed_ceiling = 0.0f;
+    assert(rysound_state_get_params(&concurrent, &committed_gain, &committed_ceiling) == 0);
+    assert(rysound_state_set_params(&concurrent, 13.0f, 0.9f) == -1);
+    float unchanged_gain = 0.0f;
+    float unchanged_ceiling = 0.0f;
+    assert(rysound_state_get_params(&concurrent, &unchanged_gain, &unchanged_ceiling) == 0);
+    assert(std::fabs(unchanged_gain - committed_gain) < 0.001f);
+    assert(std::fabs(unchanged_ceiling - committed_ceiling) < 0.00002f);
     rysound_reset();
 }

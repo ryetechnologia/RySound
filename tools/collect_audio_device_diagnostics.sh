@@ -47,6 +47,16 @@ for LIB in "$MODDIR/lib/effect_rysound_arm64.so" "$MODDIR/lib/effect_rysound_arm
   fi
 done
 
+section "Mounted vendor soundfx paths"
+for LIB in /vendor/lib64/soundfx/libeffect_rysound.so /vendor/lib/soundfx/libeffect_rysound.so; do
+  if [ -f "$LIB" ]; then
+    echo "FOUND: $LIB"
+    ls -lZ "$LIB" 2>/dev/null
+  else
+    echo "NOT MOUNTED: $LIB"
+  fi
+done
+
 section "Audio effects policy files"
 for FILE in \
   /odm/etc/audio_effects.xml /vendor/etc/audio_effects.xml \

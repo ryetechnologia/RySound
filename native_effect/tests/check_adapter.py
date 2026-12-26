@@ -23,6 +23,7 @@ required_api = [
     "audio_channel_count_from_in_mask", "audio_channel_count_from_out_mask",
     "descriptor.type = kTypeUuid", "descriptor.uuid = kUuid",
     "std::atomic<bool> configured", "std::atomic<bool> enabled",
+    "std::array<float", "Fixed-capacity storage avoids reallocating",
     "std::memory_order_acquire",
     "rysound_state_process", "rysound_state_set_gain",
     "rysound_state_set_limiter", "frames != output->frameCount",
@@ -41,6 +42,8 @@ for token in required_header:
     if token not in header:
         raise SystemExit(f"engine header missing state API: {token}")
 
+if "std::vector<float>" in src or "scratch.swap" in src:
+    raise SystemExit("Audio callback scratch storage must not be reallocated by SET_CONFIG")
 if "__builtin_popcount" in src:
     raise SystemExit("Raw popcount is invalid for Android input channel masks")
 if "std::min(input->frameCount" in src:

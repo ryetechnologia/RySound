@@ -4,6 +4,11 @@
 #include <cstdint>
 #include <cstring>
 
+static_assert(__atomic_always_lock_free(sizeof(uint32_t), nullptr),
+              "RySound DSP requires lock-free 32-bit atomics on audio callbacks");
+static_assert(alignof(rysound_state_t) >= alignof(uint32_t),
+              "RySound DSP state must be naturally aligned for 32-bit atomics");
+
 namespace {
 constexpr float kDefaultGain = 1.0f;
 constexpr float kDefaultCeiling = 0.98f;

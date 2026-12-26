@@ -26,8 +26,11 @@ required_api = [
     "std::array<float", "Fixed-capacity storage avoids reallocating",
     "std::memory_order_acquire",
     "rysound_state_process", "rysound_state_set_gain",
-    "case EFFECT_CMD_SET_PARAM", "sizeof(effect_param_t)",
-    "padded_param_size", "parameter_id == 1", "parameter_id == 2",
+    "case EFFECT_CMD_SET_PARAM", "case EFFECT_CMD_SET_PARAM_DEFERRED",
+    "case EFFECT_CMD_SET_PARAM_COMMIT", "case EFFECT_CMD_GET_PARAM",
+    "sizeof(effect_param_t)", "padded_param_size", "parameter_id == 1",
+    "parameter_id == 2", "gain_db_bits", "limiter_bits",
+    "pending_gain", "pending_limiter_valid", "command_size > 65536u",
     "rysound_state_set_limiter", "frames != output->frameCount",
 ]
 required_header = [

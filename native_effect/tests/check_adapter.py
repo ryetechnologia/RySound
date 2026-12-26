@@ -21,6 +21,9 @@ required_api = [
     "effect_process", "effect_command", "create_effect",
     "release_effect", "get_descriptor", "audio_effect_library_t AELI",
     "audio_channel_count_from_in_mask", "audio_channel_count_from_out_mask",
+    "descriptor.type = kTypeUuid", "descriptor.uuid = kUuid",
+    "std::atomic<bool> configured", "std::atomic<bool> enabled",
+    "std::memory_order_acquire",
     "rysound_state_process", "rysound_state_set_gain",
     "rysound_state_set_limiter", "frames != output->frameCount",
 ]

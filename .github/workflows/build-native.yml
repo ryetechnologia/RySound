@@ -28,6 +28,7 @@ jobs:
       - name: Validate shell scripts
         run: |
           sh -n customize.sh
+          sh -n native_effect/build_aosp_adapter.sh
           sh -n service.sh
           sh -n uninstall.sh
       - name: Rust host unit tests

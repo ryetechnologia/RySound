@@ -19,12 +19,13 @@ jobs:
       - name: Host DSP tests
         run: sh native_effect/tests/run_host.sh
       - name: Install Android NDK
+        id: setup-ndk
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r27c
       - name: Build ARM libraries
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: sh native_effect/build_android.sh
       - name: Assemble module payload
         run: |

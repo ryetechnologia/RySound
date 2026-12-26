@@ -26,10 +26,10 @@ The service is loopback-only and is not exposed to Wi-Fi/LAN clients. This is a 
 
 ## Build the legacy adapter
 
-From an initialized AOSP/ROM source tree matching the target device:
+Place this repository inside an initialized AOSP/ROM source tree matching the target device, source `build/envsetup.sh`, run `lunch`, then execute:
 
 ```sh
-mmm path/to/RySound/native_effect
+sh path/to/RySound/native_effect/build_aosp_adapter.sh
 ```
 
 The build uses `native_effect/Android.mk` and the platform headers from that exact ROM tree. Do not copy the resulting library to vendor partitions or alter the device's active `audio_effects.xml` without validating ABI, schema, library search path, and SELinux policy.

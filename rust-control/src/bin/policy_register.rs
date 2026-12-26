@@ -96,8 +96,8 @@ fn merge(input: &[u8], library_file: &Path) -> Result<Vec<u8>, String> {
             Event::End(ref e) => {
                 let end_name = e.name();
                 let local = local_name(end_name.as_ref());
-                if local == b"libraries" { lib_insert = Some(reader.buffer_position() as usize - e.as_ref().len()); section.clear(); }
-                if local == b"effects" { effect_insert = Some(reader.buffer_position() as usize - e.as_ref().len()); section.clear(); }
+                if local == b"libraries" { lib_insert = Some(reader.buffer_position() as usize - e.as_ref().len() - 3); section.clear(); }
+                if local == b"effects" { effect_insert = Some(reader.buffer_position() as usize - e.as_ref().len() - 3); section.clear(); }
             }
             Event::Eof => break,
             _ => {}
@@ -145,5 +145,68 @@ fn main() {
             println!("RySound audio policy generated: {}",args[2]);
         }
         Err(e)=>{eprintln!("registration skipped safely: {e}");std::process::exit(1)}
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> Vec<u8> {
+        br#"<?xml version="1.0" encoding="UTF-8"?>
+<audio_effects_conf version="2.0" xmlns="http://schemas.android.com/audio/audio_effects_conf/v2_0">
+  <libraries>
+    <library name="stock" path="libstock.so"/>
+  </libraries>
+  <effects>
+    <effect name="StockEffect" library="stock" uuid="11111111-1111-1111-1111-111111111111"/>
+  </effects>
+</audio_effects_conf>"#.to_vec()
+    }
+    #[test]
+    fn inserts_registration_without_corrupting_xml() {
+        let path = std::env::temp_dir().join(format!("rysound-test-lib-{}", std::process::id()));
+        fs::write(&path, b"test").unwrap();
+        let output = merge(&fixture(), &path).unwrap();
+        let mut reader = Reader::from_reader(output.as_slice());
+        let mut buf = Vec::new();
+        let mut libs = 0;
+        let mut effects = 0;
+        loop {
+            match reader.read_event_into(&mut buf).unwrap() {
+                Event::Empty(e) | Event::Start(e) => {
+                    match local_name(e.name().as_ref()) {
+                        b"library" => {
+                            let a = attrs(&e, &reader).unwrap();
+                            if a.iter().any(|(k,v)| k=="name" && v==LIB_NAME) { libs += 1; }
+                        }
+                        b"effect" => {
+                            let a = attrs(&e, &reader).unwrap();
+                            if a.iter().any(|(k,v)| k=="uuid" && v==UUID) { effects += 1; }
+                        }
+                        _ => {}
+                    }
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+        let _ = fs::remove_file(path);
+        assert_eq!(libs, 1);
+        assert_eq!(effects, 1);
+    }
+    #[test]
+    fn rejects_duplicate_uuid() {
+        let path = std::env::temp_dir().join(format!("rysound-test-lib-dup-{}", std::process::id()));
+        fs::write(&path, b"test").unwrap();
+        let mut xml = fixture();
+        let text = String::from_utf8(xml).unwrap().replace(
+            "</effects>",
+            r#"<effect name="Other" library="stock" uuid="9e4d6b20-7c31-4a91-a4d8-5259534e4401"/></effects>"#
+        );
+        xml = text.into_bytes();
+        assert!(merge(&xml, &path).is_err());
+        let _ = fs::remove_file(path);
     }
 }

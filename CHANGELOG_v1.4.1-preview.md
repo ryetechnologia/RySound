@@ -1,6 +1,7 @@
 # RySound Universal v1.4.1-preview
 
 ## Changes
+- Remove the recovery-only installer wrapper; the package targets root-manager installation through the supported module installer flow.
 - Automatically retry the WebUI connection every five seconds while the service is offline.
 - Bound the Rust loopback HTTP service to a maximum of eight concurrent client handlers.
 - Return HTTP 503 when the local service is at its connection limit.

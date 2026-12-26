@@ -303,7 +303,7 @@ fn main() {
     let config = load_config(&config_path);
     let engine = Engine::load(&library_path);
     if let Some(active) = config.profiles.get(&config.active_profile) { let _ = engine.apply(active); }
-    let active = config.profiles.get(&config.active_profile).cloned().unwrap_or_default();
+    let active = config.profiles.get(&config.active_profile).cloned().unwrap_or(Profile { gain_db: 0.0, limiter_ceiling: 0.98 });
     let state_ready = write_shared_state(&state_path, &active).is_ok();
     let app = Arc::new(App { root, config_path, state_path, state_ready: AtomicBool::new(state_ready), config: Mutex::new(config), engine });
     let listener = TcpListener::bind(&bind).unwrap_or_else(|e| {

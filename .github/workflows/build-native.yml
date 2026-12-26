@@ -1,0 +1,37 @@
+name: build-native
+on: { workflow_dispatch: {}, push: { paths: ["native_effect/**", "config/**", "dev/**", "webroot/**"] } }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install numpy scipy
+      - name: Host tests (real engine source)
+        run: |
+          node native_effect/tests/test_catalog.js
+          python3 native_effect/tests/test_presets_dsp.py
+          node native_effect/tests/test_webui_flow.js
+          sh native_effect/tests/test_shell.sh
+          sh native_effect/tests/run_host_stress.sh
+          sh native_effect/tests/run_abi.sh
+      - name: Build ARM libraries with the NDK preinstalled on the runner
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          sh native_effect/build_android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rysound-native-gen2
+          path: |
+            native_effect/build/libsounduniversal.so
+            native_effect/build/libsounduniversal_arm.so
+      - name: Assemble flashable module ZIP
+        run: |
+          zip -r9 RySound_Universal_v1.2.1.zip . \
+            -x '.git/*' '.github/*' 'dev/*' 'native_effect/tests/*' 'native_effect/build/cmake-*' '*__pycache__*' '*.zip'
+          sha256sum RySound_Universal_v1.2.1.zip > RySound_Universal_v1.2.1.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RySound-flashable-v1.2.1
+          path: RySound_Universal_v1.2.1.zip*

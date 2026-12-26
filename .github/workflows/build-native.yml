@@ -30,6 +30,8 @@ jobs:
         run: python3 rust-control/tests/config_validation.py
       - name: Test package verifier rejection paths
         run: python3 scripts/test_package_verifier.py
+      - name: Test audio policy compatibility and safe registration
+        run: python3 scripts/test_audio_effect_registration.py
       - name: Validate shell scripts
         run: |
           sh -n customize.sh
@@ -83,7 +85,7 @@ jobs:
           cp rust-control/target/aarch64-linux-android/release/rysoundd bin/rysoundd_arm64
           cp rust-control/target/armv7-linux-androideabi/release/rysoundd bin/rysoundd_arm
           chmod 0755 bin/rysoundd_arm64 bin/rysoundd_arm
-          zip -r9 dist/RySound_Universal_v1.4.3-preview.zip module.prop customize.sh service.sh uninstall.sh lib bin config webroot tools system
+          zip -r9 dist/RySound_Universal_v1.4.3-preview.zip module.prop customize.sh service.sh uninstall.sh lib bin config webroot tools scripts/register_audio_effects.py system
           python3 scripts/verify_package.py dist/RySound_Universal_v1.4.3-preview.zip
           python3 scripts/check_android_elf.py bin/rysoundd_arm64 lib/sounduniversal_arm64.so lib/effect_rysound_arm64.so system/vendor/lib64/soundfx/libeffect_rysound.so bin/rysoundd_arm lib/sounduniversal_arm.so lib/effect_rysound_arm.so system/vendor/lib/soundfx/libeffect_rysound.so
           sha256sum dist/RySound_Universal_v1.4.3-preview.zip > dist/RySound_Universal_v1.4.3-preview.zip.sha256

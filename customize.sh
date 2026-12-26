@@ -2,7 +2,7 @@
 SKIPUNZIP=0
 ui_print '*******************************'
 ui_print '       RySound Universal'
-ui_print '       Rust WebUI 1.4.2'
+ui_print '       Rust WebUI 1.4.3'
 ui_print '*******************************'
 if [ "$ARCH" != arm64 ] && [ "$ARCH" != arm ]; then abort "Unsupported architecture: $ARCH"; fi
 if [ "$ARCH" = arm64 ]; then

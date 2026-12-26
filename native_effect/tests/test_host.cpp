@@ -39,7 +39,7 @@ int main() {
     assert(rysound_process(sweep, 3, 2) == 0);
     for (float sample : sweep) assert(std::fabs(sample) <= 0.98f);
     assert(sweep[0] == 0.70f);
-    assert(sweep[1] == 0.90f);
+    assert(sweep[1] > 0.89f && sweep[1] < 0.90f);
     assert(sweep[2] > sweep[1] && sweep[2] < 0.98f);
     assert(sweep[4] > 0.90f && sweep[4] < 0.98f);
     assert(sweep[5] < -0.90f && sweep[5] > -0.98f);

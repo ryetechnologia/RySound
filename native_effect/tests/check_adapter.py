@@ -9,6 +9,7 @@ repo = root.parent
 mk = (root / "Android.mk").read_text()
 src = (root / "android/legacy_effect.cpp").read_text()
 header = (root / "include/rysound/engine.h").read_text()
+engine = (root / "src/engine.cpp").read_text()
 xml_text = (repo / "config/audio_effects.xml.fragment").read_text()
 
 required_make = [
@@ -33,6 +34,8 @@ required_api = [
     "pending_gain", "pending_limiter_valid", "command_size > 65536u",
     "rysound_state_set_limiter", "frames != output->frameCount",
     "#include <cmath>", "parameter_command_status(command",
+    "std::atomic<bool>::is_always_lock_free",
+    "std::atomic<uint32_t>::is_always_lock_free",
 ]
 required_header = [
     "rysound_state_t", "rysound_state_init", "rysound_state_process",
@@ -44,6 +47,9 @@ for token in required_make:
 for token in required_api:
     if token not in src:
         raise SystemExit(f"legacy adapter missing safety/API contract: {token}")
+for token in ["__atomic_always_lock_free(sizeof(uint32_t)", "alignof(rysound_state_t) >= alignof(uint32_t)"]:
+    if token not in engine:
+        raise SystemExit(f"engine missing real-time atomic guarantee: {token}")
 for token in required_header:
     if token not in header:
         raise SystemExit(f"engine header missing state API: {token}")

@@ -1,16 +1,7 @@
 #!/system/bin/sh
 MODDIR="${0%/*}"
 BASE=/data/adb/rysound
-STATE_DIR=/data/misc/audio
-STATE_FILE="$STATE_DIR/rysound_state.bin"
-mkdir -p "$BASE/lib" "$BASE" "$STATE_DIR"
-
-# Let the audio server read the shared parameter record when the ROM policy allows it.
-touch "$STATE_FILE"
-chmod 0644 "$STATE_FILE"
-if command -v restorecon >/dev/null 2>&1; then
-  restorecon "$STATE_DIR" "$STATE_FILE" 2>/dev/null || true
-fi
+mkdir -p "$BASE/lib" "$BASE"
 
 ABI="$(getprop ro.product.cpu.abi)"
 if [ "$ABI" = "arm64-v8a" ] && [ -f "$MODDIR/lib/sounduniversal_arm64.so" ]; then
@@ -40,5 +31,5 @@ fi
 
 chmod 0755 "$DAEMON"
 chmod 0644 "$BASE/lib/libsounduniversal.so"
-nohup "$DAEMON" --root "$MODDIR/webroot" --config "$BASE/config.json" --library "$BASE/lib/libsounduniversal.so" --state "$STATE_FILE" --bind 127.0.0.1:8765 >> "$BASE/service.log" 2>&1 &
+nohup "$DAEMON" --root "$MODDIR/webroot" --config "$BASE/config.json" --bind 127.0.0.1:8765 >> "$BASE/service.log" 2>&1 &
 echo $! > "$BASE/service.pid"

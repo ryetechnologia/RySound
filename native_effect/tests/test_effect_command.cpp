@@ -86,6 +86,17 @@ int main() {
     assert(std::fabs(get_param(handle, 2) - 0.90f) < 0.00002f);
     assert(command_status(handle, EFFECT_CMD_SET_PARAM_COMMIT) == -EINVAL);
 
+    // Legacy AudioEffect clients use COMMIT with a zero-sized null reply.
+    alignas(effect_param_t) std::array<uint8_t, sizeof(effect_param_t) + 2 * sizeof(uint32_t)> legacy_gain_packet{};
+    set_param_packet(legacy_gain_packet.data(), 1, 4.0f);
+    assert((*handle)->command(handle, EFFECT_CMD_SET_PARAM_DEFERRED,
+                              legacy_gain_packet.size(), legacy_gain_packet.data(),
+                              nullptr, nullptr) == 0);
+    uint32_t empty_reply_size = 0;
+    assert((*handle)->command(handle, EFFECT_CMD_SET_PARAM_COMMIT, 0, nullptr,
+                              &empty_reply_size, nullptr) == 0);
+    assert(std::fabs(get_param(handle, 1) - 4.0f) < 0.001f);
+
     // Proprietary commands must reject out-of-range and non-finite values.
     float invalid_gain = 100.0f;
     assert(command_status(handle, EFFECT_CMD_FIRST_PROPRIETARY + 1,

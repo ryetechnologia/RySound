@@ -50,17 +50,6 @@ const effect_descriptor_t make_descriptor() {
 }
 const effect_descriptor_t kDescriptor = make_descriptor();
 
-uint32_t float_bits(float value) {
-    uint32_t bits = 0;
-    std::memcpy(&bits, &value, sizeof(bits));
-    return bits;
-}
-float bits_float(uint32_t bits) {
-    float value = 0.0f;
-    std::memcpy(&value, &bits, sizeof(value));
-    return value;
-}
-
 struct EffectModule {
     const effect_interface_s* itfe = nullptr; // Must remain first: handle ABI.
     effect_config_t config{};

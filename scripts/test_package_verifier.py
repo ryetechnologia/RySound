@@ -31,7 +31,7 @@ VALID_CONFIG = {
 
 def make_archive(path, mutate=None):
     entries = {
-        "module.prop": b"id=rysound_universal\nversionCode=1402\n",
+        "module.prop": b"id=rysound_universal\nversionCode=1403\n",
         "customize.sh": b"#!/system/bin/sh\n",
         "service.sh": b"#!/system/bin/sh\n",
         "uninstall.sh": b"#!/system/bin/sh\n",

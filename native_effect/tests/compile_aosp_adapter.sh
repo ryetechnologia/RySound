@@ -30,6 +30,30 @@ c++ -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter $INCLUDES \
   "$ROOT/tests/test_effect_command.cpp" -o "$TMP_DIR/test_effect_command"
 "$TMP_DIR/test_effect_command"
 # Cross-compile the same adapter for both Android ABIs using the NDK sysroot.
-"$TOOLCHAIN/bin/clang++" --target=aarch64-linux-android23 --sysroot="$TOOLCHAIN/sysroot" -std=c++17 -fsyntax-only -Wall -Wextra -Werror -Wno-unused-parameter $INCLUDES "$ROOT/android/legacy_effect.cpp" "$ROOT/src/engine.cpp"
-"$TOOLCHAIN/bin/clang++" --target=armv7a-linux-androideabi23 --sysroot="$TOOLCHAIN/sysroot" -std=c++17 -fsyntax-only -Wall -Wextra -Werror -Wno-unused-parameter $INCLUDES "$ROOT/android/legacy_effect.cpp" "$ROOT/src/engine.cpp"
-echo "Legacy AudioEffect adapter: host command tests + AOSP-header syntax compile PASS (arm64 + armv7)"
+for ABI in arm64-v8a armeabi-v7a; do
+  OUT="$ROOT/build/$ABI"
+  mkdir -p "$OUT"
+  if [ "$ABI" = arm64-v8a ]; then
+    TARGET=aarch64-linux-android23
+    PAGE_FLAGS="-Wl,-z,max-page-size=16384"
+  else
+    TARGET=armv7a-linux-androideabi23
+    PAGE_FLAGS=""
+  fi
+  # First perform a strict compile-only pass against the downloaded AOSP headers.
+  "$TOOLCHAIN/bin/clang++" --target="$TARGET" --sysroot="$TOOLCHAIN/sysroot" \
+    -std=c++17 -fPIC -fvisibility=hidden -Wall -Wextra -Werror \
+    -Wno-unused-parameter $INCLUDES -c "$ROOT/android/legacy_effect.cpp" \
+    -o "$OUT/legacy_effect.o"
+  "$TOOLCHAIN/bin/clang++" --target="$TARGET" --sysroot="$TOOLCHAIN/sysroot" \
+    -std=c++17 -fPIC -fvisibility=hidden -Wall -Wextra -Werror \
+    -Wno-unused-parameter $INCLUDES -c "$ROOT/src/engine.cpp" \
+    -o "$OUT/engine.o"
+  # Link the actual AudioEffect factory as a loadable Android shared object.
+  # Static libc++ avoids adding an undeclared libc++_shared.so dependency.
+  "$TOOLCHAIN/bin/clang++" --target="$TARGET" --sysroot="$TOOLCHAIN/sysroot" \
+    -shared -static-libstdc++ -Wl,--no-undefined -Wl,-soname,libeffect_rysound.so \
+    $PAGE_FLAGS "$OUT/legacy_effect.o" "$OUT/engine.o" \
+    -o "$OUT/libeffect_rysound.so"
+done
+echo "Legacy AudioEffect adapter: AOSP-header compile + Android shared linking PASS (arm64 + armv7)"

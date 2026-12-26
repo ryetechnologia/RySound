@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+// Include this directory in a matching Android platform/ROM source tree.
+cc_library_shared {
+    name: "libsounduniversal_effect",
+    vendor: true,
+    relative_install_path: "soundfx",
+    srcs: [
+        "src/engine.cpp",
+        "android/legacy_effect.cpp",
+    ],
+    local_include_dirs: ["include"],
+    header_libs: [
+        "libaudio_system_headers",
+        "libhardware_headers",
+    ],
+    cflags: [
+        "-std=c++17",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fvisibility=hidden",
+    ],
+    shared_libs: [
+        "libcutils",
+        "liblog",
+    ],
+}

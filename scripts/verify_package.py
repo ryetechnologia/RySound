@@ -9,6 +9,7 @@ required = {
     "module.prop", "customize.sh", "service.sh", "uninstall.sh",
     "config/default.json", "webroot/index.html",
     "bin/rysoundd_arm64", "bin/rysoundd_arm",
+    "bin/rysound-policy-register_arm64", "bin/rysound-policy-register_arm",
     "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
     "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
     "tools/collect_audio_device_diagnostics.sh", "scripts/register_audio_effects.py",
@@ -69,6 +70,7 @@ with zipfile.ZipFile(archive) as zf:
         if data.startswith(b"\xef\xbb\xbf") or b"\r\n" in data:
             raise SystemExit(f"invalid encoding or CRLF line endings: {script}")
     for binary in ("bin/rysoundd_arm64", "bin/rysoundd_arm",
+                   "bin/rysound-policy-register_arm64", "bin/rysound-policy-register_arm",
                    "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
                    "lib/effect_rysound_arm64.so", "lib/effect_rysound_arm.so",
                    "system/vendor/lib64/soundfx/libeffect_rysound.so",

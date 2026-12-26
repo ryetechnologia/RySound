@@ -40,6 +40,8 @@ The build uses `native_effect/Android.mk` and the platform headers from that exa
 sh native_effect/tests/run_host.sh
 python3 native_effect/tests/check_adapter.py
 python3 rust-control/tests/config_validation.py
+cargo build --manifest-path rust-control/Cargo.toml --bin rysoundd
+python3 scripts/smoke_control.py rust-control/target/debug/rysoundd webroot
 sh -n customize.sh
 sh -n service.sh
 sh -n uninstall.sh

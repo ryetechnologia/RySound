@@ -56,7 +56,7 @@ fn merge(input: &[u8], library_file: &Path) -> Result<Vec<u8>, String> {
                     for (k, v) in attrs(e, &reader)? {
                         if k == "version" { version = v; }
                         if k == "xmlns" && root_prefix.is_empty() { namespace = v; }
-                        if k == format!("xmlns:{root_prefix}") && !root_prefix.is_empty() { namespace = v; }
+                        if k == format!("xmlns:{root_prefix}") && !root_prefix.is_empty() { namespace = v.clone(); }
                     }
                     if !namespace.starts_with(NS_PREFIX) { return Err("unsupported audio policy schema or namespace".into()); }
                     let ns_ver = namespace.rsplit('/').next().unwrap_or("");
@@ -68,26 +68,27 @@ fn merge(input: &[u8], library_file: &Path) -> Result<Vec<u8>, String> {
                     section = String::from_utf8_lossy(local).into_owned();
                 } else if section == "libraries" && local == b"library" {
                     let mut name = String::new(); let mut path = String::new();
-                    for (k,v) in attrs(e, &reader)? { if k=="name" {name=v;} if k=="path" {path=v;} }
+                    for (k,v) in attrs(e, &reader)? { if k=="name" {name=v.clone();} if k=="path" {path=v.clone();} }
                     if name == LIB_NAME { matching_lib.push((name,path)); }
                     if path == LIB_PATH { matching_path = true; }
                 } else if section == "effects" && (local == b"effect" || local == b"effectProxy") {
                     let mut name=String::new(); let mut lib=String::new(); let mut uuid=String::new();
-                    for (k,v) in attrs(e, &reader)? { if k=="name" {name=v;} if k=="library" {lib=v;} if k=="uuid" {uuid=v.to_ascii_lowercase();} }
+                    for (k,v) in attrs(e, &reader)? { if k=="name" {name=v.clone();} if k=="library" {lib=v.clone();} if k=="uuid" {uuid=v.to_ascii_lowercase();} }
                     if uuid == UUID { uuid_effects.push((name.clone(),lib.clone())); }
                     if name == EFFECT_NAME { name_effects.push((name,lib)); }
                 }
             }
             Event::Empty(ref e) => {
-                let local = local_name(e.name().as_ref());
+                let end_name = e.name();
+                let local = local_name(end_name.as_ref());
                 if section == "libraries" && local == b"library" {
                     let mut name=String::new(); let mut path=String::new();
-                    for (k,v) in attrs(e,&reader)? {if k=="name"{name=v;}if k=="path"{path=v;}}
+                    for (k,v) in attrs(e,&reader)? {if k=="name"{name=v.clone();}if k=="path"{path=v.clone();}}
                     if name==LIB_NAME {matching_lib.push((name,path));}
                     if path==LIB_PATH {matching_path=true;}
                 } else if section=="effects" && (local==b"effect" || local==b"effectProxy") {
                     let mut name=String::new();let mut lib=String::new();let mut uuid=String::new();
-                    for (k,v) in attrs(e,&reader)? {if k=="name"{name=v;}if k=="library"{lib=v;}if k=="uuid"{uuid=v.to_ascii_lowercase();}}
+                    for (k,v) in attrs(e,&reader)? {if k=="name"{name=v.clone();}if k=="library"{lib=v.clone();}if k=="uuid"{uuid=v.to_ascii_lowercase();}}
                     if uuid==UUID {uuid_effects.push((name.clone(),lib.clone()));}
                     if name==EFFECT_NAME {name_effects.push((name,lib));}
                 }

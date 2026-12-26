@@ -1,8 +1,10 @@
 {
   "schema": 1,
-  "profile": "balanced",
-  "gain_db": 0.0,
-  "limiter_ceiling": 0.98,
-  "engine_enabled": false,
-  "note": "DSP core is staged but not connected to Android playback yet."
+  "active_profile": "neutral",
+  "profiles": {
+    "neutral": { "gain_db": 0.0, "limiter_ceiling": 0.98 },
+    "punch": { "gain_db": 2.0, "limiter_ceiling": 0.92 },
+    "night": { "gain_db": -6.0, "limiter_ceiling": 0.85 },
+    "headroom": { "gain_db": -3.0, "limiter_ceiling": 0.99 }
+  }
 }

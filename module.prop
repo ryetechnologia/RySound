@@ -1,6 +1,6 @@
 id=rysound_universal
 name=RySound Universal
-version=1.4.1-preview
-versionCode=1401
+version=1.4.2-preview
+versionCode=1402
 author=ryetechnologia
-description=Rust WebUI control service with portable DSP core; playback hook integration remains device-specific.
+description=Rust WebUI controls and portable DSP core; playback integration requires a compatible device audio-effect build.

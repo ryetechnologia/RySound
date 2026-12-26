@@ -1,5 +1,4 @@
 #include <hardware/audio_effect.h>
-#include <system/audio.h>
 #include <array>
 #include <cassert>
 #include <cmath>

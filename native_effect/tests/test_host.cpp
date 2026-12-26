@@ -14,6 +14,22 @@ int main() {
     assert(x[2] > 0.79f && x[2] <= 0.8f);
     assert(x[3] < -0.79f && x[3] >= -0.8f);
 
+    // Every effect instance owns independent settings.
+    rysound_state_t first{}, second{};
+    rysound_state_init(&first);
+    rysound_state_init(&second);
+    assert(rysound_state_set_gain(&first, 6.0f) == 0);
+    assert(rysound_state_set_limiter(&first, 0.75f) == 0);
+    float first_sample[] = {0.5f};
+    float second_sample[] = {0.5f};
+    assert(rysound_state_process(&first, first_sample, 1, 1) == 0);
+    assert(rysound_state_process(&second, second_sample, 1, 1) == 0);
+    assert(first_sample[0] > second_sample[0]);
+    rysound_state_reset(&first);
+    float reset_sample[] = {0.5f};
+    assert(rysound_state_process(&first, reset_sample, 1, 1) == 0);
+    assert(std::fabs(reset_sample[0] - 0.5f) < 0.0001f);
+
     assert(rysound_set_gain(-24.0f) == 0);
     assert(rysound_set_gain(12.0f) == 0);
     assert(rysound_set_gain(12.01f) == -1);

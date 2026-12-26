@@ -25,6 +25,8 @@ jobs:
         run: python3 native_effect/tests/check_adapter.py
       - name: Validate Rust control and UI contract
         run: python3 rust-control/tests/config_validation.py
+      - name: Test package verifier rejection paths
+        run: python3 scripts/test_package_verifier.py
       - name: Validate shell scripts
         run: |
           sh -n customize.sh
@@ -48,11 +50,11 @@ jobs:
           targets: aarch64-linux-android,armv7-linux-androideabi
       - name: Build Android DSP libraries
         env:
-          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_HOME: \${{ steps.setup-ndk.outputs.ndk-path }}
         run: sh native_effect/build_android.sh
       - name: Build Rust control daemons
         env:
-          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_HOME: \${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
           NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android23-clang" cargo build --manifest-path rust-control/Cargo.toml --release --target aarch64-linux-android

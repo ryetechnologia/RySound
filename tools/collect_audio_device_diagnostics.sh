@@ -36,7 +36,9 @@ echo "Current shell PID=$$"
 cat "/proc/$$/attr/current" 2>/dev/null
 
 section "Packaged adapter libraries"
-for LIB in "$MODDIR/lib/effect_rysound_arm64.so" "$MODDIR/lib/effect_rysound_arm.so"; do
+for LIB in "$MODDIR/lib/effect_rysound_arm64.so" "$MODDIR/lib/effect_rysound_arm.so" \
+  "$MODDIR/system/vendor/lib64/soundfx/libeffect_rysound.so" \
+  "$MODDIR/system/vendor/lib/soundfx/libeffect_rysound.so"; do
   if [ -f "$LIB" ]; then
     ls -lZ "$LIB" 2>/dev/null
     sha256sum "$LIB" 2>/dev/null

@@ -11,8 +11,8 @@ int main() {
     assert(rysound_set_limiter(0.8f) == 0);
     assert(rysound_process(x, 2, 2) == 0);
     assert(std::fabs(x[0] - 0.5f) < 0.0001f);
-    assert(std::fabs(x[2] - 0.8f) < 0.0001f);
-    assert(std::fabs(x[3] + 0.8f) < 0.0001f);
+    assert(x[2] > 0.79f && x[2] <= 0.8f);
+    assert(x[3] < -0.79f && x[3] >= -0.8f);
 
     assert(rysound_set_gain(-24.0f) == 0);
     assert(rysound_set_gain(12.0f) == 0);
@@ -34,6 +34,15 @@ int main() {
     assert(rysound_process(bad, 2, 2) == 0);
     assert(bad[0] == 0.0f && bad[1] == 0.0f && bad[2] == 0.0f);
     assert(std::fabs(bad[3] - 0.25f) < 0.0001f);
+
+    float sweep[] = {0.70f, 0.90f, 1.0f, 1.5f, 4.0f, -4.0f};
+    assert(rysound_process(sweep, 3, 2) == 0);
+    for (float sample : sweep) assert(std::fabs(sample) <= 0.98f);
+    assert(sweep[0] == 0.70f);
+    assert(sweep[1] == 0.90f);
+    assert(sweep[2] > sweep[1] && sweep[2] < 0.98f);
+    assert(sweep[4] > 0.90f && sweep[4] < 0.98f);
+    assert(sweep[5] < -0.90f && sweep[5] > -0.98f);
 
     assert(rysound_process(nullptr, 1, 2) == -1);
     assert(rysound_process(x, 0, 2) == -1);

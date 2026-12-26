@@ -26,6 +26,40 @@ The adapter implements the legacy command-side parameter contract:
 
 This command API is usable only by a client that already owns a valid AudioEffect handle. It does **not** connect the WebUI daemon to the audio-server effect instance. The adapter still requires a verified control channel from the Rust settings service to the audio-server effect instance. No shared-state file bridge is used: a daemon's process memory is not shared with AudioFlinger, and generic access to audio-server-owned paths cannot be assumed.
 
+## Daemon-to-effect control path decision
+
+### What can be controlled today
+
+The legacy adapter accepts gain/limiter changes through the standard
+`EFFECT_CMD_SET_PARAM`, deferred/commit, and GET_PARAM commands. Those commands
+are delivered through an `effect_handle_t` held by a framework AudioEffect
+client. The handle is a process-local interface; the Rust daemon does not own
+that handle and cannot call it across the AudioFlinger process boundary.
+
+### IPC assessment
+
+| Candidate | Decision | Reason |
+|---|---|---|
+| Shared JSON/state file | Rejected | Separate process memory; file access under audio-server-owned paths is not guaranteed and file polling/I/O must never enter the audio callback. |
+| Unix-domain socket | Not enabled | Requires explicit socket ownership, SELinux socket labeling, `connectto`/peer permissions, lifecycle, and authentication. The generic module cannot grant or verify these on arbitrary ROMs. |
+| Loopback TCP | Rejected | Audio-server network permissions vary by SELinux policy; a local port is not a supported AudioEffect control API and would expand attack surface. |
+| Direct legacy effect command | Supported only for an existing valid effect handle | The framework client must already own the handle. The daemon cannot manufacture or borrow it. |
+| Platform Binder/AIDL control service | Required for a supported daemon-to-audio-server bridge | Binder service registration, interface, service context, caller identity, and SELinux policy must be integrated for the exact platform. AIDL remains the final integration task by project plan. |
+
+### Current fail-closed behavior
+
+The Rust daemon exposes `control_channel=unavailable`. POSTing settings still
+persists the selected profile, but reports `applied=false`; the WebUI displays
+“Stored only · DSP disconnected”. It must not label a setting as applied until
+the audio-server side acknowledges the update and a subsequent readback confirms
+the active value. The daemon does not create a speculative socket, weaken
+SELinux, or write into audio-server-owned directories.
+
+The Rust unit test `control_channel_fails_closed_without_audio_server_transport`
+covers the disconnected path. Device-level IPC tests are intentionally gated
+until the exact ROM's Binder/AIDL service and SELinux policy exist; pretending
+that a host test proves that boundary would be unsafe and misleading.
+
 ## Compatibility policy
 
 - Platform property and configuration-file detection is informational, not a capability guarantee.

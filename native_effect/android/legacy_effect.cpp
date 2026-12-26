@@ -334,10 +334,19 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
         }
 
         case EFFECT_CMD_SET_PARAM_COMMIT: {
-            if (command_size != 0 || !reply_size || !reply_data ||
-                *reply_size < sizeof(int32_t)) return -EINVAL;
+            if (command_size != 0) return -EINVAL;
+            // Older AudioEffect clients issue COMMIT with replySize=0 and a
+            // null reply buffer; newer command paths may request the documented
+            // int32 status payload. Accept both forms without partial mutation.
+            const bool no_reply = reply_data == nullptr &&
+                (reply_size == nullptr || *reply_size == 0);
+            if (!no_reply && (!reply_size || !reply_data ||
+                              *reply_size < sizeof(int32_t))) return -EINVAL;
+            const auto finish_status = [&](int32_t status) {
+                return no_reply ? status : reply_status(reply_size, reply_data, status);
+            };
             if (!instance->pending_gain && !instance->pending_limiter_valid)
-                return reply_status(reply_size, reply_data, -EINVAL);
+                return finish_status(-EINVAL);
 
             float current_gain = 0.0f;
             float current_limiter = 0.98f;
@@ -356,7 +365,7 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
                 instance->pending_gain = false;
                 instance->pending_limiter_valid = false;
             }
-            return reply_status(reply_size, reply_data, status);
+            return finish_status(status);
         }
 
         case EFFECT_CMD_GET_PARAM: {

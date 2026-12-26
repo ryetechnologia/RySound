@@ -124,7 +124,7 @@ fn status(app: &App) -> Value {
         "service": "running",
         "dsp_core_shipped": true,
         "playback_hook_active": false,
-        "playback_note": "DSP library controls are available, but Android playback integration is not registered on this device build.",
+        "playback_note": "Profile settings are saved locally; live Android playback processing is not connected in this build.",
         "active_profile": cfg.active_profile,
         "gain_db": active.gain_db,
         "limiter_ceiling": active.limiter_ceiling,

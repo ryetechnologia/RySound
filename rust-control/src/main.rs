@@ -236,13 +236,30 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
             return;
         }
         let mut cfg = app.config.lock().unwrap();
-        cfg.active_profile = profile_name.to_string();
-        cfg.profiles.insert(profile_name.to_string(), Profile { gain_db: gain, limiter_ceiling: ceiling });
-        let saved = save_config(&app.config_path, &cfg).is_ok();
+        let mut candidate = cfg.clone();
+        candidate.active_profile = profile_name.to_string();
+        candidate.profiles.insert(profile_name.to_string(), Profile { gain_db: gain, limiter_ceiling: ceiling });
+
+        // Persist the candidate before publishing it to in-memory state. A disk
+        // error must not leave the UI reporting failure while runtime status
+        // silently reflects values that were never saved.
+        if let Err(error) = save_config(&app.config_path, &candidate) {
+            drop(cfg);
+            json_response(&mut stream, "500 Internal Server Error", json!({
+                "ok": false,
+                "saved": false,
+                "applied": false,
+                "error": "configuration_persistence_failed",
+                "detail": error.to_string()
+            }));
+            return;
+        }
+
+        *cfg = candidate;
         let applied = control_link_state().apply(&Profile { gain_db: gain, limiter_ceiling: ceiling }).is_ok();
         drop(cfg);
         json_response(&mut stream, "200 OK", json!({
-            "ok": true, "saved": saved, "applied": applied,
+            "ok": true, "saved": true, "applied": applied,
             "control_channel": control_link_state().as_str(),
             "playback_hook_active": false,
             "error": if applied { Value::Null } else { json!("no_supported_audio_server_control_transport") },
@@ -382,6 +399,34 @@ mod tests {
         assert_eq!(status["settings_applied_to_dsp"], false);
         assert_eq!(status["control_channel"], "unavailable");
         let _ = fs::remove_file(config_path);
+    }
+
+    #[test]
+    fn failed_persistence_does_not_publish_unsaved_runtime_settings() {
+        let blocker = std::env::temp_dir().join(format!(
+            "rysound-config-blocker-{}", std::process::id()
+        ));
+        let _ = fs::remove_file(&blocker);
+        fs::write(&blocker, b"not a directory").expect("create persistence blocker");
+        let config_path = blocker.join("config.json");
+        let app = Arc::new(App {
+            root: std::env::temp_dir(),
+            config_path,
+            config: Mutex::new(Config::default()),
+            active_connections: AtomicUsize::new(0),
+        });
+        let body = r#"{\"profile\":\"punch\",\"gain_db\":5.0,\"limiter_ceiling\":0.9}"#;
+        let request = format!(
+            "POST /api/settings HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\n\\r\\n{}",
+            body.len(), body
+        );
+        let response = exercise_http(Arc::clone(&app), &request);
+        assert!(response.starts_with("HTTP/1.1 500 Internal Server Error"));
+        let cfg = app.config.lock().unwrap();
+        assert_eq!(cfg.active_profile, "neutral");
+        assert_eq!(cfg.profiles["punch"].gain_db, 2.0);
+        drop(cfg);
+        let _ = fs::remove_file(blocker);
     }
 
     #[test]

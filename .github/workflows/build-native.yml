@@ -51,7 +51,7 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
           NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android23-clang" cargo build --manifest-path rust-control/Cargo.toml --release --target aarch64-linux-android
+          RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android23-clang" cargo build --manifest-path rust-control/Cargo.toml --release --target aarch64-linux-android
           CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK_BIN/armv7a-linux-androideabi23-clang" cargo build --manifest-path rust-control/Cargo.toml --release --target armv7-linux-androideabi
       - name: Assemble and validate module ZIP
         run: |

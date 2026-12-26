@@ -9,7 +9,7 @@ RySound is an Android root module with a lightweight Rust HTTP control service a
 - Portable DSP core with bounded gain, finite-value sanitization, and a soft-knee output ceiling.
 - A 20-byte versioned shared-state record written by Rust and mapped read-only by the legacy AudioEffect adapter; the real-time callback reads it without file I/O or mutexes.
 - Early boot creation and labeling of the shared-state inode via lightweight `post-fs-data.sh`.
-- Root-module installer scripts and package validation.
+- Root-manager module installer scripts and package validation.
 - CI builds for Rust daemon and DSP library for both supported ABIs.
 
 ## Open the WebUI
@@ -17,7 +17,7 @@ After enabling the module and allowing its service to start, open this address i
 
 `http://127.0.0.1:8765`
 
-The control endpoint is bound to loopback only and is not exposed to Wi-Fi/LAN clients.
+Install through the Magisk, KernelSU, or APatch manager. The package is a root-manager module ZIP, not a recovery-flash ZIP. The control endpoint is bound to loopback only and is not exposed to Wi-Fi/LAN clients.
 
 ## Runtime truth
 The Rust service persists profile settings and writes the shared parameter record at `/data/misc/audio/rysound_state.bin`. The adapter maps this record read-only and checks its sequence counter during processing; it performs no file I/O or locking in the audio callback.

@@ -41,7 +41,8 @@ jobs:
           sh -n native_effect/tests/run_tsan.sh
           sh -n service.sh
           sh -n uninstall.sh
-          sh -n tools/collect_audio_device_diagnostics.sh\n          sh -n tools/verify_audioflinger_registration.sh
+          sh -n tools/collect_audio_device_diagnostics.sh
+          sh -n tools/verify_audioflinger_registration.sh
       - name: Test service lifecycle safeguards
         run: python3 scripts/test_service_lifecycle.py
       - name: Rust host unit tests

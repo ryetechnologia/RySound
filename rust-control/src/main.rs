@@ -78,7 +78,7 @@ fn load_config(path: &Path) -> Config {
 
 fn response(stream: &mut TcpStream, status: &str, mime: &str, body: &[u8]) {
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Max-Age: 600\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let _ = stream.write_all(head.as_bytes());
@@ -239,6 +239,11 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
         Ok(v) => v,
         Err(_) => { response(&mut stream, "400 Bad Request", "text/plain", b"Bad Request"); return; }
     };
+
+    if method == "OPTIONS" && (route == "/api/status" || route == "/api/settings") {
+        response(&mut stream, "204 No Content", "text/plain; charset=utf-8", b"");
+        return;
+    }
 
     if method == "GET" && route == "/api/status" {
         json_response(&mut stream, "200 OK", status(&app));

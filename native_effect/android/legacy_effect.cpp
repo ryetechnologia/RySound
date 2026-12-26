@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Legacy Android AudioEffect adapter. Built only inside a matching AOSP/ROM tree.
+// Legacy Android AudioEffect adapter. Build only in a matching AOSP/ROM tree.
 #include <hardware/audio_effect.h>
 #include <system/audio.h>
 
@@ -7,12 +7,10 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <new>
 #include <vector>
-#include <unistd.h>
 
 namespace {
 constexpr uint32_t kMaxFrames = 8192;
@@ -24,30 +22,25 @@ constexpr effect_uuid_t kUuid = {
 };
 
 const effect_descriptor_t make_descriptor() {
-    effect_descriptor_t d{};
-    d.type = kUuid;
-    d.uuid = kUuid;
-    d.apiVersion = EFFECT_CONTROL_API_VERSION;
-    d.flags = EFFECT_FLAG_TYPE_INSERT | EFFECT_FLAG_INSERT_LAST |
-              EFFECT_FLAG_INPUT_DIRECT | EFFECT_FLAG_OUTPUT_DIRECT;
-    d.cpuLoad = 5;
-    d.memoryUsage = 256;
-    std::strncpy(d.name, "RySound Universal", sizeof(d.name) - 1);
-    std::strncpy(d.implementor, "ryetechnologia", sizeof(d.implementor) - 1);
-    return d;
+    effect_descriptor_t descriptor{};
+    descriptor.type = kUuid;
+    descriptor.uuid = kUuid;
+    descriptor.apiVersion = EFFECT_CONTROL_API_VERSION;
+    descriptor.flags = EFFECT_FLAG_TYPE_INSERT | EFFECT_FLAG_INSERT_LAST |
+                       EFFECT_FLAG_INPUT_DIRECT | EFFECT_FLAG_OUTPUT_DIRECT;
+    descriptor.cpuLoad = 5;
+    descriptor.memoryUsage = 256;
+    std::strncpy(descriptor.name, "RySound Universal", sizeof(descriptor.name) - 1);
+    std::strncpy(descriptor.implementor, "ryetechnologia",
+                 sizeof(descriptor.implementor) - 1);
+    return descriptor;
 }
 const effect_descriptor_t kDescriptor = make_descriptor();
 
-struct RysoundParam {
-    uint32_t id;
-    float value;
-};
-constexpr uint32_t kSetGainCommand = EFFECT_CMD_FIRST_PROPRIETARY + 1;
-constexpr uint32_t kSetLimiterCommand = EFFECT_CMD_FIRST_PROPRIETARY + 2;
-
 struct EffectModule {
-    const effect_interface_s* itfe = nullptr;
+    const effect_interface_s* itfe = nullptr; // Must remain first: handle ABI.
     effect_config_t config{};
+    rysound_state_t dsp{};
     bool configured = false;
     bool enabled = false;
     uint32_t channels = 0;
@@ -60,124 +53,155 @@ EffectModule* module(effect_handle_t self) {
 }
 
 int32_t reply_status(uint32_t* replySize, void* replyData, int32_t status) {
-    if (!replySize || *replySize < sizeof(status) || !replyData) return -EINVAL;
+    if (!replySize || !replyData || *replySize < sizeof(status)) return -EINVAL;
     std::memcpy(replyData, &status, sizeof(status));
     *replySize = sizeof(status);
     return 0;
 }
 
-int32_t effect_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_t* out) {
-    auto* m = module(self);
-    if (!m || !m->configured || !in || !out || !in->raw || !out->raw)
-        return -EINVAL;
-    const size_t frames = std::min(in->frameCount, out->frameCount);
-    if (!frames || frames > kMaxFrames || !m->channels || m->channels > kMaxChannels)
-        return -EINVAL;
-    const size_t samples = frames * m->channels;
-    if (!m->enabled) {
-        const size_t sampleBytes = (m->format == AUDIO_FORMAT_PCM_FLOAT) ? sizeof(float) :
-                                   (m->format == AUDIO_FORMAT_PCM_16_BIT) ? sizeof(int16_t) : 0;
-        if (!sampleBytes) return -ENOSYS;
-        if (in->raw != out->raw) std::memmove(out->raw, in->raw, samples * sampleBytes);
+int32_t effect_process(effect_handle_t self, audio_buffer_t* input,
+                       audio_buffer_t* output) {
+    auto* instance = module(self);
+    if (!instance || !instance->configured || !input || !output ||
+        !input->raw || !output->raw) return -EINVAL;
+
+    // AudioEffect input/output buffers must describe the same frame span.
+    // Processing only min(in,out) silently left a tail of output uninitialized.
+    const size_t frames = input->frameCount;
+    if (!frames || frames != output->frameCount || frames > kMaxFrames ||
+        !instance->channels || instance->channels > kMaxChannels) return -EINVAL;
+
+    const size_t samples = frames * instance->channels;
+    if (!instance->enabled) {
+        const size_t sample_bytes =
+            (instance->format == AUDIO_FORMAT_PCM_FLOAT) ? sizeof(float) :
+            (instance->format == AUDIO_FORMAT_PCM_16_BIT) ? sizeof(int16_t) : 0;
+        if (!sample_bytes) return -ENOSYS;
+        if (input->raw != output->raw)
+            std::memmove(output->raw, input->raw, samples * sample_bytes);
         return 0;
     }
 
-    if (m->format == AUDIO_FORMAT_PCM_FLOAT) {
-        if (in->raw != out->raw)
-            std::memmove(out->raw, in->raw, samples * sizeof(float));
-        return rysound_process(static_cast<float*>(out->raw),
-                               static_cast<uint32_t>(frames), m->channels);
+    if (instance->format == AUDIO_FORMAT_PCM_FLOAT) {
+        if (input->raw != output->raw)
+            std::memmove(output->raw, input->raw, samples * sizeof(float));
+        return rysound_state_process(&instance->dsp,
+                                     static_cast<float*>(output->raw),
+                                     static_cast<uint32_t>(frames),
+                                     instance->channels);
     }
 
-    if (m->format == AUDIO_FORMAT_PCM_16_BIT) {
-        if (samples > m->scratch.capacity()) return -EINVAL;
-        m->scratch.resize(samples); // capacity is reserved during SET_CONFIG
-        const auto* src = static_cast<const int16_t*>(in->raw);
-        auto* dst = static_cast<int16_t*>(out->raw);
+    if (instance->format == AUDIO_FORMAT_PCM_16_BIT) {
+        if (samples > instance->scratch.capacity()) return -EINVAL;
+        instance->scratch.resize(samples); // Capacity is reserved off the audio thread.
+        const auto* source = static_cast<const int16_t*>(input->raw);
+        auto* destination = static_cast<int16_t*>(output->raw);
         for (size_t i = 0; i < samples; ++i)
-            m->scratch[i] = static_cast<float>(src[i]) / 32768.0f;
-        const int32_t status = rysound_process(m->scratch.data(),
-                                               static_cast<uint32_t>(frames), m->channels);
+            instance->scratch[i] = static_cast<float>(source[i]) / 32768.0f;
+
+        const int32_t status = rysound_state_process(
+            &instance->dsp, instance->scratch.data(),
+            static_cast<uint32_t>(frames), instance->channels);
         if (status != 0) return status;
+
         for (size_t i = 0; i < samples; ++i) {
-            const float v = std::clamp(m->scratch[i], -1.0f, 0.9999695f);
-            dst[i] = static_cast<int16_t>(v * 32768.0f);
+            const float value = std::clamp(instance->scratch[i], -1.0f, 0.9999695f);
+            destination[i] = static_cast<int16_t>(value * 32768.0f);
         }
         return 0;
     }
     return -ENOSYS;
 }
 
-int32_t effect_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
-                       void* cmdData, uint32_t* replySize, void* replyData) {
-    auto* m = module(self);
-    if (!m) return -EINVAL;
-    int32_t status = 0;
-    switch (cmd) {
+int32_t effect_command(effect_handle_t self, uint32_t command,
+                       uint32_t command_size, void* command_data,
+                       uint32_t* reply_size, void* reply_data) {
+    auto* instance = module(self);
+    if (!instance) return -EINVAL;
+
+    switch (command) {
         case EFFECT_CMD_INIT:
-            rysound_reset();
-            m->enabled = false;
-            m->configured = false;
-            status = 0;
-            return reply_status(replySize, replyData, status);
+            instance->enabled = false;
+            instance->configured = false;
+            rysound_state_reset(&instance->dsp);
+            return reply_status(reply_size, reply_data, 0);
+
         case EFFECT_CMD_SET_CONFIG: {
-            if (!cmdData || cmdSize != sizeof(effect_config_t))
+            if (!command_data || command_size != sizeof(effect_config_t))
                 return -EINVAL;
-            const auto* cfg = static_cast<const effect_config_t*>(cmdData);
-            const uint32_t channels = static_cast<uint32_t>(
-                __builtin_popcount(cfg->inputCfg.channels));
-            const uint32_t outChannels = static_cast<uint32_t>(
-                __builtin_popcount(cfg->outputCfg.channels));
-            const uint32_t inFormat = cfg->inputCfg.format;
-            const uint32_t outFormat = cfg->outputCfg.format;
-            if (!channels || channels > kMaxChannels || channels != outChannels ||
-                inFormat != outFormat ||
-                (inFormat != AUDIO_FORMAT_PCM_FLOAT && inFormat != AUDIO_FORMAT_PCM_16_BIT) ||
-                cfg->inputCfg.samplingRate != cfg->outputCfg.samplingRate) {
-                status = -EINVAL;
-            } else {
-                try {
-                    m->scratch.clear();
-                    m->scratch.reserve(static_cast<size_t>(kMaxFrames) * channels);
-                    m->config = *cfg;
-                    m->channels = channels;
-                    m->format = inFormat;
-                    m->configured = true;
-                    status = 0;
-                } catch (const std::bad_alloc&) {
-                    status = -ENOMEM;
-                }
+            if (instance->enabled) return reply_status(reply_size, reply_data, -EBUSY);
+
+            const auto* config = static_cast<const effect_config_t*>(command_data);
+            // Input masks carry AUDIO_CHANNEL_BIT_IN; raw popcount incorrectly
+            // counted that marker as an extra channel on Android.
+            const uint32_t input_channels =
+                audio_channel_count_from_in_mask(config->inputCfg.channels);
+            const uint32_t output_channels =
+                audio_channel_count_from_out_mask(config->outputCfg.channels);
+            const uint32_t input_format = config->inputCfg.format;
+            const uint32_t output_format = config->outputCfg.format;
+
+            if (!input_channels || input_channels > kMaxChannels ||
+                input_channels != output_channels || input_format != output_format ||
+                (input_format != AUDIO_FORMAT_PCM_FLOAT &&
+                 input_format != AUDIO_FORMAT_PCM_16_BIT) ||
+                !config->inputCfg.samplingRate ||
+                config->inputCfg.samplingRate != config->outputCfg.samplingRate) {
+                return reply_status(reply_size, reply_data, -EINVAL);
             }
-            return reply_status(replySize, replyData, status);
+
+            try {
+                std::vector<float> new_scratch;
+                new_scratch.reserve(static_cast<size_t>(kMaxFrames) * input_channels);
+                instance->scratch.swap(new_scratch);
+            } catch (const std::bad_alloc&) {
+                return reply_status(reply_size, reply_data, -ENOMEM);
+            }
+
+            instance->config = *config;
+            instance->channels = input_channels;
+            instance->format = input_format;
+            instance->configured = true;
+            return reply_status(reply_size, reply_data, 0);
         }
+
         case EFFECT_CMD_ENABLE:
-            if (!m->configured) status = -ENOSYS;
-            else m->enabled = true;
-            return reply_status(replySize, replyData, status);
+            if (!instance->configured)
+                return reply_status(reply_size, reply_data, -ENOSYS);
+            instance->enabled = true;
+            return reply_status(reply_size, reply_data, 0);
+
         case EFFECT_CMD_DISABLE:
-            m->enabled = false;
-            return reply_status(replySize, replyData, 0);
+            instance->enabled = false;
+            return reply_status(reply_size, reply_data, 0);
+
         case EFFECT_CMD_RESET:
-            rysound_reset();
+            rysound_state_reset(&instance->dsp);
             return 0;
-        case kSetGainCommand:
-        case kSetLimiterCommand: {
-            if (!cmdData || cmdSize != sizeof(RysoundParam))
+
+        case EFFECT_CMD_SET_PARAM: // Not used by this adapter; proprietary commands below.
+            return -ENOSYS;
+
+        case EFFECT_CMD_FIRST_PROPRIETARY + 1:
+        case EFFECT_CMD_FIRST_PROPRIETARY + 2: {
+            if (!command_data || command_size != sizeof(float))
                 return -EINVAL;
-            const auto* param = static_cast<const RysoundParam*>(cmdData);
-            status = (cmd == kSetGainCommand)
-                ? rysound_set_gain(param->value)
-                : rysound_set_limiter(param->value);
-            return reply_status(replySize, replyData, status);
+            float value = 0.0f;
+            std::memcpy(&value, command_data, sizeof(value));
+            const int32_t status = (command == EFFECT_CMD_FIRST_PROPRIETARY + 1)
+                ? rysound_state_set_gain(&instance->dsp, value)
+                : rysound_state_set_limiter(&instance->dsp, value);
+            return reply_status(reply_size, reply_data, status);
         }
+
         default:
             return -ENOSYS;
     }
 }
 
-int32_t effect_get_descriptor(effect_handle_t self, effect_descriptor_t* desc) {
-    if (!module(self) || !desc) return -EINVAL;
-    *desc = kDescriptor;
+int32_t effect_get_descriptor(effect_handle_t self, effect_descriptor_t* descriptor) {
+    if (!module(self) || !descriptor) return -EINVAL;
+    *descriptor = kDescriptor;
     return 0;
 }
 
@@ -190,26 +214,30 @@ const effect_interface_s kInterface = {
 
 int32_t create_effect(const effect_uuid_t* uuid, int32_t, int32_t,
                       effect_handle_t* handle) {
-    if (!uuid || !handle) return -EINVAL;
+    if (!handle) return -EINVAL;
+    *handle = nullptr;
+    if (!uuid) return -EINVAL;
     if (std::memcmp(uuid, &kUuid, sizeof(kUuid)) != 0) return -ENOENT;
-    auto* m = new (std::nothrow) EffectModule();
-    if (!m) return -ENOMEM;
-    m->itfe = &kInterface;
-    *handle = reinterpret_cast<effect_handle_t>(&m->itfe);
+
+    auto* instance = new (std::nothrow) EffectModule();
+    if (!instance) return -ENOMEM;
+    rysound_state_init(&instance->dsp);
+    instance->itfe = &kInterface;
+    *handle = reinterpret_cast<effect_handle_t>(&instance->itfe);
     return 0;
 }
 
 int32_t release_effect(effect_handle_t handle) {
-    auto* m = module(handle);
-    if (!m) return -EINVAL;
-    delete m;
+    auto* instance = module(handle);
+    if (!instance) return -EINVAL;
+    delete instance;
     return 0;
 }
 
-int32_t get_descriptor(const effect_uuid_t* uuid, effect_descriptor_t* desc) {
-    if (!uuid || !desc) return -EINVAL;
+int32_t get_descriptor(const effect_uuid_t* uuid, effect_descriptor_t* descriptor) {
+    if (!uuid || !descriptor) return -EINVAL;
     if (std::memcmp(uuid, &kUuid, sizeof(kUuid)) != 0) return -ENOENT;
-    *desc = kDescriptor;
+    *descriptor = kDescriptor;
     return 0;
 }
 } // namespace

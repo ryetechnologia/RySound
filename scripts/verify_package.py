@@ -51,7 +51,7 @@ with zipfile.ZipFile(archive) as zf:
     missing = sorted(required - set(names))
     if missing:
         raise SystemExit("missing package entries: " + ", ".join(missing))
-    if any(name.startswith("/") or "\\\\" in name or ".." in name.split("/") for name in names):
+    if any(name.startswith("/") or "\\" in name or ".." in name.split("/") for name in names):
         raise SystemExit("unsafe archive path detected")
     forbidden = [name for name in names if name.startswith("META-INF/") or name.endswith(".apk") or name == "post-fs-data.sh"]
     if forbidden:
@@ -62,11 +62,11 @@ with zipfile.ZipFile(archive) as zf:
         raise SystemExit("module metadata mismatch")
     for script in ("customize.sh", "service.sh", "uninstall.sh"):
         data = zf.read(script)
-        if data.startswith(b"\\xef\\xbb\\xbf") or b"\\r\\n" in data:
+        if data.startswith(b"\xef\xbb\xbf") or b"\r\n" in data:
             raise SystemExit(f"invalid encoding or CRLF line endings: {script}")
     for binary in ("bin/rysoundd_arm64", "bin/rysoundd_arm",
                    "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so"):
-        if not zf.read(binary).startswith(b"\\x7fELF"):
+        if not zf.read(binary).startswith(b"\x7fELF"):
             raise SystemExit(f"not an ELF binary: {binary}")
     validate_config(zf.read("config/default.json"))
     if b"/api/status" not in zf.read("webroot/index.html"):

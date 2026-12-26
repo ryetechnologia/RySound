@@ -127,9 +127,9 @@ int main() {
     audio_buffer_t input{};
     audio_buffer_t output{};
     input.frameCount = 2;
-    input.f32 = input_samples;
+    input.raw = input_samples;
     output.frameCount = 2;
-    output.f32 = output_samples;
+    output.raw = output_samples;
     assert((*handle)->process(handle, &input, &output) == 0);
     assert(output_samples[0] > input_samples[0]);
     assert(output_samples[3] < input_samples[3]);

@@ -7,6 +7,7 @@ The repository contains a portable DSP core and a source-level legacy AudioEffec
 The Rust control daemon reports platform diagnostics:
 - Android SDK level and product ABI from Android system properties.
 - Presence of common audio policy configuration files under vendor, ODM, and system partitions.
+- SELinux enforcement mode and the daemon process's own SELinux context, when the platform exposes them.
 - An explicit `not_integrated` state while no verified playback route is installed.
 
 Finding an audio policy file is only an inventory signal. It does not prove that the file uses a compatible schema, that the adapter ABI matches the ROM, that the library can be loaded, or that a playback session attaches the effect.

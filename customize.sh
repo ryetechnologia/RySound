@@ -42,9 +42,10 @@ else
   POLICY_TOOL="$MODPATH/bin/rysound-policy-register_arm"
   ADAPTER="$MODPATH/system/vendor/lib/soundfx/libeffect_rysound.so"
 fi
-if [ -n "$POLICY_SOURCE" ] && [ -x "$POLICY_TOOL" ]; then
+if [ -n "$POLICY_SOURCE" ] && [ -f "$POLICY_TOOL" ]; then
   mkdir -p /data/adb/rysound/audio_policy
   cp -f "$POLICY_SOURCE" /data/adb/rysound/audio_policy/original_audio_effects.xml 2>/dev/null
+  chmod 0755 "$POLICY_TOOL" 2>/dev/null
   if "$POLICY_TOOL" "$POLICY_SOURCE" "$POLICY_TARGET" "$ADAPTER"; then
     echo "$POLICY_SOURCE" > /data/adb/rysound/audio_policy/source_path
     ui_print '- Native Rust audio policy overlay generated'

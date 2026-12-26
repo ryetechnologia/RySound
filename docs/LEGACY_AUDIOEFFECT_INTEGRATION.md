@@ -2,7 +2,7 @@
 
 ## Current implementation boundary
 
-The repository contains a portable DSP core and an AOSP-header-compiled, NDK-linked legacy AudioEffect adapter for ARM64 and ARMv7. The preview root ZIP includes those adapter shared libraries, but it does **not** automatically register or activate them on a device and does not claim to process live playback.
+The repository contains a portable DSP core and an AOSP-header-compiled, NDK-linked legacy AudioEffect adapter for ARM64 and ARMv7. The preview root ZIP includes those adapter shared libraries in systemless vendor `soundfx` search-path overlays, but it does **not** automatically register or activate them on a device and does not claim to process live playback.
 
 The Rust control daemon reports platform diagnostics:
 - Android SDK level and product ABI from Android system properties.

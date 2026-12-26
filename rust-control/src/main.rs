@@ -254,7 +254,7 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
         json_response(&mut stream, "200 OK", json!({
             "ok": true, "saved": saved, "engine_applied": applied, "shared_state_written": shared,
             "playback_hook_active": false,
-            "message": if applied { "Settings stored and passed to DSP core; playback hook is not registered." } else { "Settings stored; DSP library is unavailable and playback hook is not registered." }
+            "message": if shared { "Settings saved; shared DSP state updated. Playback still requires device effect registration." } else { "Settings saved, but shared DSP state could not be written; check audio_data_file access." }
         }));
         return;
     }

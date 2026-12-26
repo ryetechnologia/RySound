@@ -297,6 +297,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn platform_diagnostics_never_claim_unverified_playback_support() {
+        let diagnostics = platform_diagnostics();
+        assert_eq!(diagnostics["integration_state"], "not_integrated");
+        assert_eq!(diagnostics["legacy_adapter_shipped"], false);
+        assert!(diagnostics["audio_effect_config_files"].is_array());
+        assert!(diagnostics["diagnostic_note"].as_str().unwrap().contains("does not prove"));
+    }
+
+    #[test]
     fn default_profiles_stay_within_engine_bounds() {
         let config = Config::default();
         assert_eq!(config.active_profile, "neutral");

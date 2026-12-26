@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Legacy Android AudioEffect adapter. Build only in a matching AOSP/ROM tree.
 #include <hardware/audio_effect.h>
-#include <system/audio.h>
 
 #include "rysound/engine.h"
 
@@ -204,9 +203,9 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             // Input masks carry AUDIO_CHANNEL_BIT_IN; raw popcount incorrectly
             // counted that marker as an extra channel on Android.
             const uint32_t input_channels =
-                audio_channel_count_from_in_mask(config->inputCfg.channels);
+                audio_channel_count_from_in_mask(static_cast<audio_channel_mask_t>(config->inputCfg.channels));
             const uint32_t output_channels =
-                audio_channel_count_from_out_mask(config->outputCfg.channels);
+                audio_channel_count_from_out_mask(static_cast<audio_channel_mask_t>(config->outputCfg.channels));
             const uint32_t input_format = config->inputCfg.format;
             const uint32_t output_format = config->outputCfg.format;
 

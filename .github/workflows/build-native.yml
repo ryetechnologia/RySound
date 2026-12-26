@@ -1,4 +1,5 @@
 name: build-rysound-validation
+# Validate native ARM policy registration and read-only AudioFlinger diagnostics.
 on:
   workflow_dispatch:
   push:

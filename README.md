@@ -39,6 +39,7 @@ The build uses `native_effect/Android.mk` and the platform headers from that exa
 ```sh
 sh native_effect/tests/run_host.sh
 python3 native_effect/tests/check_adapter.py
+ANDROID_NDK_HOME=/path/to/ndk sh native_effect/tests/compile_aosp_adapter.sh
 python3 rust-control/tests/config_validation.py
 cargo build --manifest-path rust-control/Cargo.toml --bin rysoundd
 python3 scripts/smoke_control.py rust-control/target/debug/rysoundd webroot

@@ -8,6 +8,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 use std::thread;
+use std::time::Duration;
 
 const MAX_BODY: usize = 16 * 1024;
 const MAX_HEADER: usize = 8 * 1024;
@@ -215,6 +216,8 @@ fn status(app: &App) -> Value {
 }
 
 fn handle(mut stream: TcpStream, app: Arc<App>) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let request = read_request(&mut stream);
     let (method, route, body) = match request {
         Ok(v) => v,
@@ -247,10 +250,10 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
         cfg.profiles.insert(profile_name.to_string(), Profile { gain_db: gain, limiter_ceiling: ceiling });
         let saved = save_config(&app.config_path, &cfg).is_ok();
         let active = cfg.profiles.get(profile_name).cloned().unwrap();
-        drop(cfg);
         let applied = app.engine.apply(&active);
         let shared = write_shared_state(&app.state_path, &active).is_ok();
         app.state_ready.store(shared, Ordering::Relaxed);
+        drop(cfg);
         json_response(&mut stream, "200 OK", json!({
             "ok": true, "saved": saved, "engine_applied": applied, "shared_state_written": shared,
             "playback_hook_active": false,

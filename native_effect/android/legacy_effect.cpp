@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Legacy Android AudioEffect adapter. Build only in a matching AOSP/ROM tree.
+#include "rysound/aosp_cpp_linkage.h"
 #include <hardware/audio_effect.h>
 
 #include "rysound/engine.h"

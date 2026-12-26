@@ -422,6 +422,7 @@ mod tests {
         );
         let response = exercise_http(Arc::clone(&app), &request);
         assert!(response.starts_with("HTTP/1.1 500 Internal Server Error"));
+        assert!(response.contains("\\\"saved\\\":false"));
         let cfg = app.config.lock().unwrap();
         assert_eq!(cfg.active_profile, "neutral");
         assert_eq!(cfg.profiles["punch"].gain_db, 2.0);

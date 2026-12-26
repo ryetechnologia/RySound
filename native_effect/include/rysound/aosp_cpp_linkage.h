@@ -1,16 +1,20 @@
 #pragma once
-// system/audio.h exposes C++ overloads inside its __BEGIN_DECLS region.
-// Parse the platform audio headers with C++ linkage so those overloads and
-// the effect callback function-pointer types are well-formed. Restore the
-// normal C macros afterward; AELI itself is explicitly exported with C linkage.
+// Load libc declarations with their required C linkage before parsing AOSP's
+// audio.h C++ overloads. Then parse only system/audio.h with C++ linkage and
+// restore normal C linkage for hardware/audio_effect.h and its ABI callbacks.
 #include <sys/cdefs.h>
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/types.h>
 #ifdef __cplusplus
 #undef __BEGIN_DECLS
 #undef __END_DECLS
 #define __BEGIN_DECLS extern "C++" {
 #define __END_DECLS }
 #include <system/audio.h>
-#include <hardware/audio_effect.h>
 #undef __BEGIN_DECLS
 #undef __END_DECLS
 #define __BEGIN_DECLS extern "C" {

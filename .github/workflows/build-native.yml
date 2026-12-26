@@ -2,7 +2,7 @@ name: build-rysound-validation
 on:
   workflow_dispatch:
   push:
-    branches: [main, rebuild-foundation-v1.3.0]
+    branches: [main, rebuild-foundation-v1.3.0, fix/audioeffect-adapter-audit]
     paths:
       - "native_effect/**"
       - "rust-control/**"

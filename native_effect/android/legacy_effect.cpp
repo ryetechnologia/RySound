@@ -441,7 +441,11 @@ extern "C" {
 __attribute__((visibility("default")))
 audio_effect_library_t AELI = {
     AUDIO_EFFECT_LIBRARY_TAG,
+#if defined(EFFECT_LIBRARY_API_VERSION_3_1)
+    EFFECT_LIBRARY_API_VERSION_3_1,
+#else
     EFFECT_LIBRARY_API_VERSION,
+#endif
     "RySound Universal Effect Library",
     "ryetechnologia",
     create_effect,

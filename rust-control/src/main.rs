@@ -151,8 +151,8 @@ fn command_output(program: &str, args: &[&str]) -> String {
 }
 
 fn process_selinux_context(process_name: &str) -> String {
-    let pid = command_output("pidof", &[process_name])
-        .split_whitespace().next().unwrap_or("unknown");
+    let pid_output = command_output("pidof", &[process_name]);
+    let pid = pid_output.split_whitespace().next().unwrap_or("unknown");
     if pid == "unknown" || !pid.bytes().all(|byte| byte.is_ascii_digit()) {
         return "unknown".into();
     }

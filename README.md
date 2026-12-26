@@ -71,4 +71,4 @@ CI builds the portable DSP core and Rust daemons for ARM64 and ARMv7, then valid
 
 ## Runtime compatibility diagnostics
 
-The WebUI reports Android SDK and ABI properties plus the presence of common vendor/ODM/system audio policy files. These are inventory diagnostics only: they do not prove legacy ABI compatibility, effect registration, attachment, or live playback processing. The generic module remains explicitly `not_integrated` until a verified device playback route is implemented. See [legacy integration notes](docs/LEGACY_AUDIOEFFECT_INTEGRATION.md).
+The WebUI reports Android SDK and ABI properties plus the presence of common vendor/ODM/system audio policy files. These are inventory diagnostics only: they do not prove legacy ABI compatibility, effect registration, attachment, or live playback processing. The generic module remains explicitly `not_integrated` until a verified device playback route is implemented. See [legacy integration notes](docs/LEGACY_AUDIOEFFECT_INTEGRATION.md) and the [daemon–DSP IPC/SELinux security design](docs/IPC_SECURITY_DESIGN.md).

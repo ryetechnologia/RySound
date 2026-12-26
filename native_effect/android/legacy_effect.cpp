@@ -326,6 +326,12 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             const int32_t status = (command == EFFECT_CMD_FIRST_PROPRIETARY + 1)
                 ? rysound_state_set_gain(&instance->dsp, value)
                 : rysound_state_set_limiter(&instance->dsp, value);
+            if (status == 0) {
+                if (command == EFFECT_CMD_FIRST_PROPRIETARY + 1)
+                    instance->gain_db_bits.store(float_bits(value), std::memory_order_relaxed);
+                else
+                    instance->limiter_bits.store(float_bits(value), std::memory_order_relaxed);
+            }
             return reply_status(reply_size, reply_data, status);
         }
 

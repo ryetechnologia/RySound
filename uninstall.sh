@@ -5,3 +5,4 @@ if [ -f "$BASE/service.pid" ]; then
   case "$PID" in ''|*[!0-9]*) ;; *) kill "$PID" 2>/dev/null || true ;; esac
 fi
 rm -rf "$BASE"
+rm -f /data/misc/audio/rysound_state.bin

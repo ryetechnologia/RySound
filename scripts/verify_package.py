@@ -23,8 +23,7 @@ with zipfile.ZipFile(archive) as zf:
     prop = zf.read("module.prop").decode("utf-8")
     if "id=rysound_universal" not in prop or "versionCode=1401" not in prop:
         raise SystemExit("module metadata mismatch")
-    for script in ("customize.sh", "post-fs-data.sh", "service.sh", "uninstall.sh",
-                   ):
+    for script in ("customize.sh", "post-fs-data.sh", "service.sh", "uninstall.sh"):
         data = zf.read(script)
         if data.startswith(b"\xef\xbb\xbf") or b"\r\n" in data:
             raise SystemExit(f"invalid encoding or CRLF line endings: {script}")

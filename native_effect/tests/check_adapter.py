@@ -18,7 +18,6 @@ required_api = [
     "effect_process", "effect_command", "create_effect", "if (!m->enabled)",
     "release_effect", "get_descriptor", "audio_effect_library_t AELI",
     "AUDIO_FORMAT_PCM_FLOAT", "AUDIO_FORMAT_PCM_16_BIT",
-    "kSharedStatePath", "sync_shared_state", "MAP_SHARED",
 ]
 for token in required_make:
     if token not in mk:

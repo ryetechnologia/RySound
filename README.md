@@ -22,7 +22,7 @@ It reports the actual audioserver/daemon SELinux contexts, audio-effects policy 
 
 ## Playback integration status
 
-The preview ZIP now contains separately linked ARM64 and ARMv7 legacy AudioEffect adapter libraries. The Rust control daemon and Android audio server are separate processes, so changing the daemon's copy of DSP parameters does **not** change the audio server's copy. The previous file-based bridge was removed because access and SELinux labeling under `/data/misc/audio` cannot be assumed safe or portable.
+The preview ZIP now contains separately linked ARM64 and ARMv7 legacy AudioEffect adapter libraries and places them in systemless vendor `soundfx` search-path overlays (`vendor/lib64/soundfx` and `vendor/lib/soundfx`). The Rust control daemon and Android audio server are separate processes, so changing the daemon's copy of DSP parameters does **not** change the audio server's copy. The previous file-based bridge was removed because access and SELinux labeling under `/data/misc/audio` cannot be assumed safe or portable.
 
 Therefore, the WebUI currently saves profile settings but does not alter live Android playback. Including and linking the adapter does not register it with AudioFlinger: the target ROM must explicitly load the matching library through its existing audio-effects policy, and its SELinux rules must permit the resulting runtime behavior. The generic module deliberately does not overwrite device audio-effects XML or claim playback activation.
 

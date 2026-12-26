@@ -2,6 +2,8 @@
 #include <cassert>
 #include <cmath>
 #include <limits>
+#include <atomic>
+#include <thread>
 int main() {
     assert(rysound_abi_version() == 0x00010000u);
     rysound_reset();
@@ -64,5 +66,44 @@ int main() {
     assert(rysound_process(x, 0, 2) == -1);
     assert(rysound_process(x, 1, 0) == -1);
     assert(rysound_process(x, 1, 9) == -1);
+
+    // Parameter updates run on a control thread while process() runs on the
+    // audio thread. The DSP state publishes float bit patterns atomically;
+    // this stress test guards that contract without adding callback locks.
+    rysound_state_t concurrent{};
+    rysound_state_init(&concurrent);
+    std::atomic<bool> concurrent_failed{false};
+    std::thread control([&] {
+        for (int i = 0; i < 20000; ++i) {
+            const float gain = (i & 1) ? 6.0f : -6.0f;
+            const float ceiling = (i & 1) ? 0.90f : 0.98f;
+            if (rysound_state_set_gain(&concurrent, gain) != 0 ||
+                rysound_state_set_limiter(&concurrent, ceiling) != 0) {
+                concurrent_failed.store(true, std::memory_order_relaxed);
+                break;
+            }
+        }
+    });
+    std::thread audio([&] {
+        float block[128];
+        for (int i = 0; i < 20000; ++i) {
+            for (float& sample : block) sample = 0.25f;
+            if (rysound_state_process(&concurrent, block, 64, 2) != 0) {
+                concurrent_failed.store(true, std::memory_order_relaxed);
+                break;
+            }
+            for (float sample : block) {
+                if (!std::isfinite(sample) || std::fabs(sample) > 1.0f) {
+                    concurrent_failed.store(true, std::memory_order_relaxed);
+                    break;
+                }
+            }
+            if (concurrent_failed.load(std::memory_order_relaxed)) break;
+        }
+    });
+    control.join();
+    audio.join();
+    assert(!concurrent_failed.load(std::memory_order_relaxed));
+
     rysound_reset();
 }

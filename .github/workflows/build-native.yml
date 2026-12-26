@@ -63,7 +63,7 @@ jobs:
           chmod 0755 bin/rysoundd_arm64 bin/rysoundd_arm
           zip -r9 dist/RySound_Universal_v1.4.2-preview.zip module.prop customize.sh service.sh uninstall.sh lib bin config webroot
           python3 scripts/verify_package.py dist/RySound_Universal_v1.4.2-preview.zip
-          python3 scripts/check_android_elf.py bin/rysoundd_arm64 lib/sounduniversal_arm64.so
+          python3 scripts/check_android_elf.py bin/rysoundd_arm64 lib/sounduniversal_arm64.so bin/rysoundd_arm lib/sounduniversal_arm.so
           sha256sum dist/RySound_Universal_v1.4.2-preview.zip > dist/RySound_Universal_v1.4.2-preview.zip.sha256
       - uses: actions/upload-artifact@v4
         with:

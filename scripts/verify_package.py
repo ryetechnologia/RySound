@@ -23,7 +23,7 @@ with zipfile.ZipFile(archive) as zf:
     if any(name.startswith("/") or ".." in name.split("/") for name in names):
         raise SystemExit("unsafe archive path detected")
     prop = zf.read("module.prop").decode("utf-8")
-    if "id=rysound_universal" not in prop or "versionCode=1400" not in prop:
+    if "id=rysound_universal" not in prop or "versionCode=1401" not in prop:
         raise SystemExit("module metadata mismatch")
     for script in ("customize.sh", "service.sh", "uninstall.sh",
                    "META-INF/com/google/android/update-binary",

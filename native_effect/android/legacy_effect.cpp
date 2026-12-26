@@ -119,15 +119,9 @@ int32_t effect_process(effect_handle_t self, audio_buffer_t* input,
         !channels || channels > kMaxChannels) return -EINVAL;
 
     const size_t samples = frames * channels;
-    if (!instance->enabled.load(std::memory_order_acquire)) {
-        const size_t sample_bytes =
-            (format == AUDIO_FORMAT_PCM_FLOAT) ? sizeof(float) :
-            (format == AUDIO_FORMAT_PCM_16_BIT) ? sizeof(int16_t) : 0;
-        if (!sample_bytes) return -ENOSYS;
-        if (input->raw != output->raw)
-            std::memmove(output->raw, input->raw, samples * sample_bytes);
-        return 0;
-    }
+    // The legacy API asks a disabled effect to signal completion so the
+    // framework can stop scheduling its process callback.
+    if (!instance->enabled.load(std::memory_order_acquire)) return -ENODATA;
 
     if (format == AUDIO_FORMAT_PCM_FLOAT) {
         if (input->raw != output->raw)
@@ -207,6 +201,17 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             instance->format.store(input_format, std::memory_order_relaxed);
             instance->configured.store(true, std::memory_order_release);
             return reply_status(reply_size, reply_data, 0);
+        }
+
+        case EFFECT_CMD_GET_CONFIG: {
+            if (command_size != 0) return -EINVAL;
+            if (!instance->configured.load(std::memory_order_acquire))
+                return -ENOSYS;
+            if (!reply_size || !reply_data || *reply_size < sizeof(effect_config_t))
+                return -EINVAL;
+            std::memcpy(reply_data, &instance->config, sizeof(effect_config_t));
+            *reply_size = sizeof(effect_config_t);
+            return 0;
         }
 
         case EFFECT_CMD_ENABLE:

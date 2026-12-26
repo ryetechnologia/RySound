@@ -4,6 +4,7 @@
 set +e
 MODDIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 AUDIOSERVER_PID="$(pidof audioserver 2>/dev/null | awk '{print $1}')"
+DAEMON_PID="$(cat /data/adb/rysound/service.pid 2>/dev/null)"
 
 section() { printf '\n===== %s =====\n' "$1"; }
 show_file() {
@@ -24,6 +25,7 @@ echo "Hardware=$(getprop ro.hardware)"
 echo "SELinux=$(getenforce 2>/dev/null)"
 echo "Shell context=$(id -Z 2>/dev/null)"
 echo "Audioserver PID=${AUDIOSERVER_PID:-not-found}"
+echo "RySound daemon PID=${DAEMON_PID:-not-found}"
 
 section "Process security contexts"
 if [ -n "$AUDIOSERVER_PID" ] && [ -r "/proc/$AUDIOSERVER_PID/attr/current" ]; then
@@ -32,8 +34,14 @@ if [ -n "$AUDIOSERVER_PID" ] && [ -r "/proc/$AUDIOSERVER_PID/attr/current" ]; th
 else
   echo "Cannot read audioserver SELinux context."
 fi
-echo "Current shell PID=$$"
-cat "/proc/$$/attr/current" 2>/dev/null
+echo "Current shell PID=$"
+cat "/proc/$/attr/current" 2>/dev/null
+if [ -n "$DAEMON_PID" ] && [ -r "/proc/$DAEMON_PID/attr/current" ]; then
+  printf "RySound daemon context: "
+  cat "/proc/$DAEMON_PID/attr/current"
+else
+  echo "Cannot read RySound daemon context (service may not be running)."
+fi
 
 section "Packaged adapter libraries"
 for LIB in "$MODDIR/lib/effect_rysound_arm64.so" "$MODDIR/lib/effect_rysound_arm.so" \

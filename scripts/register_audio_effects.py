@@ -44,7 +44,9 @@ def merge(source: bytes, library_file: Path) -> bytes:
     if not version or not ns.startswith(KNOWN_NS_PREFIX):
         raise ValueError("unsupported audio policy schema or namespace")
     ns_version = ns.rsplit("/", 1)[-1]
-    if ns_version != version:
+    # Android audio policy namespaces encode dots as underscores (v2_0 for 2.0).
+    normalized_ns_version = ns_version[1:].replace("_", ".") if ns_version.startswith("v") else ns_version
+    if normalized_ns_version != version:
         raise ValueError(f"schema version/namespace mismatch: version={version}, namespace={ns_version}")
 
     libraries = [node for node in root if local(node.tag) == "libraries"]

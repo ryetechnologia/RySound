@@ -22,9 +22,9 @@ The effect is not automatically attached to every playback session. Audio policy
 
 The generic root ZIP ships the portable DSP core and Rust control/WebUI daemon. It does not ship a prebuilt legacy adapter because compiling it requires private/platform headers from the exact ROM. It does not edit vendor/system partitions, audio policy, or SELinux policy.
 
-The old shared-state file bridge was removed. A root daemon's copy of a shared library has independent process memory from the audio server's loaded copy, and a generic root module cannot assume permission to create/read a shared file under `/data/misc/audio`. The current WebUI persists profile settings but does not claim to change live playback.
+The legacy adapter uses fixed-capacity callback scratch storage; `SET_CONFIG` does not reallocate memory that an in-flight audio callback may be using. The old shared-state file bridge was removed. A root daemon's copy of a shared library has independent process memory from the audio server's loaded copy, and a generic root module cannot assume permission to create/read a shared file under `/data/misc/audio`. The current WebUI persists profile settings but does not claim to change live playback.
 
-The legacy adapter accepts parameters through the legacy effect command interface, but a separate supported control channel is still required to connect WebUI settings to the audio-server instance. AIDL provider/control integration remains the final planned stage after the legacy adapter has been platform-built and validated.
+The adapter implements the standard `EFFECT_CMD_SET_PARAM` packet for two 32-bit parameter IDs: `1` sets gain in dB (`-24..12`), and `2` sets limiter ceiling (`0.05..1.0`). These parameters can be sent by a compatible Android `AudioEffect` client that has control of the attached effect instance. This does not connect the current WebUI daemon to AudioFlinger: WebUI settings remain local until a supported control service is implemented and verified. AIDL provider/control integration remains the final planned stage after the legacy adapter has been platform-built and validated.
 
 ## Safety
 

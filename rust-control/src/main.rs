@@ -224,13 +224,31 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
             Ok(v) => v,
             Err(_) => { json_response(&mut stream, "400 Bad Request", json!({"ok":false,"error":"invalid JSON"})); return; }
         };
-        let profile_name = parsed.get("profile").and_then(Value::as_str).unwrap_or("neutral");
+        let profile_name = match parsed.get("profile").and_then(Value::as_str) {
+            Some(value) => value,
+            None => {
+                json_response(&mut stream, "400 Bad Request", json!({"ok":false,"error":"profile_required"}));
+                return;
+            }
+        };
         if !["neutral", "punch", "night", "headroom"].contains(&profile_name) {
-            json_response(&mut stream, "400 Bad Request", json!({"ok":false,"error":"unknown profile"}));
+            json_response(&mut stream, "400 Bad Request", json!({"ok":false,"error":"unknown_profile"}));
             return;
         }
-        let gain = parsed.get("gain_db").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-        let ceiling = parsed.get("limiter_ceiling").and_then(Value::as_f64).unwrap_or(0.98) as f32;
+        let gain = match parsed.get("gain_db").and_then(Value::as_f64) {
+            Some(value) => value as f32,
+            None => {
+                json_response(&mut stream, "400 Bad Request", json!({"ok":false,"error":"gain_db_required_number"}));
+                return;
+            }
+        };
+        let ceiling = match parsed.get("limiter_ceiling").and_then(Value::as_f64) {
+            Some(value) => value as f32,
+            None => {
+                json_response(&mut stream, "400 Bad Request", json!({"ok":false,"error":"limiter_ceiling_required_number"}));
+                return;
+            }
+        };
         if !gain.is_finite() || !(-24.0..=12.0).contains(&gain) || !ceiling.is_finite() || !(0.05..=1.0).contains(&ceiling) {
             json_response(&mut stream, "422 Unprocessable Content", json!({"ok":false,"error":"gain must be -24..12 dB and ceiling 0.05..1.0"}));
             return;
@@ -430,6 +448,39 @@ mod tests {
         assert_eq!(cfg.profiles["punch"].gain_db, 2.0);
         drop(cfg);
         let _ = fs::remove_file(blocker);
+    }
+
+    #[test]
+    fn settings_http_rejects_missing_or_wrongly_typed_fields() {
+        let config_path = std::env::temp_dir().join(format!(
+            "rysound-invalid-http-config-{}.json", std::process::id()
+        ));
+        let _ = fs::remove_file(&config_path);
+        let app = Arc::new(App {
+            root: std::env::temp_dir(),
+            config_path: config_path.clone(),
+            config: Mutex::new(Config::default()),
+            active_connections: AtomicUsize::new(0),
+        });
+        let invalid_bodies = [
+            r#"{"gain_db":1.0,"limiter_ceiling":0.9}"#,
+            r#"{"profile":"punch","limiter_ceiling":0.9}"#,
+            r#"{"profile":"punch","gain_db":1.0}"#,
+            r#"{"profile":"punch","gain_db":"loud","limiter_ceiling":0.9}"#,
+        ];
+        for body in invalid_bodies {
+            let request = format!(
+                "POST /api/settings HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\n\\r\\n{}",
+                body.len(), body
+            );
+            let response = exercise_http(Arc::clone(&app), &request);
+            assert!(response.starts_with("HTTP/1.1 400 Bad Request"));
+        }
+        let cfg = app.config.lock().unwrap();
+        assert_eq!(cfg.active_profile, "neutral");
+        assert_eq!(cfg.profiles["neutral"].gain_db, 0.0);
+        drop(cfg);
+        assert!(!config_path.exists());
     }
 
     #[test]

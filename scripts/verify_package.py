@@ -62,7 +62,7 @@ with zipfile.ZipFile(archive) as zf:
         raise SystemExit("unexpected recovery/APK/early-boot payload: " + ", ".join(sorted(forbidden)))
     prop = zf.read("module.prop").decode("utf-8")
     prop_lines = {line.strip() for line in prop.splitlines()}
-    if "id=rysound_universal" not in prop_lines or "versionCode=1402" not in prop_lines:
+    if "id=rysound_universal" not in prop_lines or "versionCode=1403" not in prop_lines:
         raise SystemExit("module metadata mismatch")
     for script in ("customize.sh", "service.sh", "uninstall.sh", "tools/collect_audio_device_diagnostics.sh"):
         data = zf.read(script)

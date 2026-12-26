@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "profile": "balanced",
+  "gain_db": 0.0,
+  "limiter_ceiling": 0.98,
+  "engine_enabled": false,
+  "note": "DSP core is staged but not connected to Android playback yet."
+}

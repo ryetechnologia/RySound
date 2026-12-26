@@ -1,0 +1,14 @@
+<!--
+RySound legacy AudioEffect registration fragment.
+Do NOT replace a device's audio_effects.xml with this fragment.
+Merge the library and effect entries into the existing device configuration
+after checking its schema/version and vendor library search path.
+The implementation is not activated by the root module automatically.
+-->
+<libraries>
+    <library name="rysound" path="libsounduniversal_effect.so"/>
+</libraries>
+<effects>
+    <effect name="RySound" library="rysound"
+            uuid="9e4d6b20-7c31-4a91-a4d8-5259534e4401"/>
+</effects>

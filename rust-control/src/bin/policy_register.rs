@@ -54,8 +54,8 @@ fn merge(input: &[u8], library_file: &Path) -> Result<Vec<u8>, String> {
                         root_prefix = String::from_utf8_lossy(&raw_name[..i]).into_owned();
                     }
                     for (k, v) in attrs(e, &reader)? {
-                        if k == "version" { version = v; }
-                        if k == "xmlns" && root_prefix.is_empty() { namespace = v; }
+                        if k == "version" { version = v.clone(); }
+                        if k == "xmlns" && root_prefix.is_empty() { namespace = v.clone(); }
                         if k == format!("xmlns:{root_prefix}") && !root_prefix.is_empty() { namespace = v.clone(); }
                     }
                     if !namespace.starts_with(NS_PREFIX) { return Err("unsupported audio policy schema or namespace".into()); }
@@ -69,7 +69,7 @@ fn merge(input: &[u8], library_file: &Path) -> Result<Vec<u8>, String> {
                 } else if section == "libraries" && local == b"library" {
                     let mut name = String::new(); let mut path = String::new();
                     for (k,v) in attrs(e, &reader)? { if k=="name" {name=v.clone();} if k=="path" {path=v.clone();} }
-                    if name == LIB_NAME { matching_lib.push((name,path)); }
+                    if name == LIB_NAME { matching_lib.push((name.clone(),path.clone())); }
                     if path == LIB_PATH { matching_path = true; }
                 } else if section == "effects" && (local == b"effect" || local == b"effectProxy") {
                     let mut name=String::new(); let mut lib=String::new(); let mut uuid=String::new();
@@ -84,7 +84,7 @@ fn merge(input: &[u8], library_file: &Path) -> Result<Vec<u8>, String> {
                 if section == "libraries" && local == b"library" {
                     let mut name=String::new(); let mut path=String::new();
                     for (k,v) in attrs(e,&reader)? {if k=="name"{name=v.clone();}if k=="path"{path=v.clone();}}
-                    if name==LIB_NAME {matching_lib.push((name,path));}
+                    if name==LIB_NAME {matching_lib.push((name.clone(),path.clone()));}
                     if path==LIB_PATH {matching_path=true;}
                 } else if section=="effects" && (local==b"effect" || local==b"effectProxy") {
                     let mut name=String::new();let mut lib=String::new();let mut uuid=String::new();
@@ -94,7 +94,8 @@ fn merge(input: &[u8], library_file: &Path) -> Result<Vec<u8>, String> {
                 }
             }
             Event::End(ref e) => {
-                let local = local_name(e.name().as_ref());
+                let end_name = e.name();
+                let local = local_name(end_name.as_ref());
                 if local == b"libraries" { lib_insert = Some(reader.buffer_position() as usize - e.as_ref().len()); section.clear(); }
                 if local == b"effects" { effect_insert = Some(reader.buffer_position() as usize - e.as_ref().len()); section.clear(); }
             }

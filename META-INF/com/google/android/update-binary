@@ -1,0 +1,11 @@
+#!/sbin/sh
+# Recovery entrypoint for the RySound module package.
+# The root manager's module installer is preferred; recovery compatibility
+# depends on the recovery providing /sbin/sh and unzip.
+OUTFD="$2"
+ZIPFILE="$3"
+TMPDIR="/tmp/rysound-installer"
+rm -rf "$TMPDIR"
+mkdir -p "$TMPDIR" || exit 1
+unzip -o "$ZIPFILE" "META-INF/com/google/android/updater-script" -d "$TMPDIR" >/dev/null 2>&1 || exit 1
+exec /sbin/sh "$TMPDIR/META-INF/com/google/android/updater-script" "$@"

@@ -6,4 +6,4 @@
 - Added Android NDK build script for ARM64 and ARMv7.
 - Added conservative root module scripts; no vendor/system/audio-policy/SELinux changes.
 - Added host unit test and repaired CI stages for build and packaging.
-- Audio hook, native app, Rust WebUI backend, and AIDL remain unimplemented or unverified.
+- Playback hook and AIDL integration remain unimplemented or unverified.

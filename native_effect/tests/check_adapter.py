@@ -10,7 +10,7 @@ mk = (root / "Android.mk").read_text()
 src = (root / "android/legacy_effect.cpp").read_text()
 xml_text = (repo / "config/audio_effects.xml.fragment").read_text()
 required_make = [
-    "libeffect_rysound", "src/engine.cpp", "android/legacy_effect.cpp",
+    "LOCAL_MODULE := effect_rysound", "src/engine.cpp", "android/legacy_effect.cpp",
     "hardware/libhardware/include", "system/media/audio/include",
     "LOCAL_VENDOR_MODULE := true", "LOCAL_MODULE_RELATIVE_PATH := soundfx",
 ]

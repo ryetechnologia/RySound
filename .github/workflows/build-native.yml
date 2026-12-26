@@ -21,6 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Host DSP tests
         run: sh native_effect/tests/run_host.sh
+      - name: DSP ThreadSanitizer stress test
+        run: sh native_effect/tests/run_tsan.sh
       - name: Validate legacy AudioEffect adapter structure
         run: python3 native_effect/tests/check_adapter.py
       - name: Validate Rust control and UI contract
@@ -31,6 +33,7 @@ jobs:
         run: |
           sh -n customize.sh
           sh -n native_effect/build_aosp_adapter.sh
+          sh -n native_effect/tests/run_tsan.sh
           sh -n service.sh
           sh -n uninstall.sh
       - name: Test service lifecycle safeguards

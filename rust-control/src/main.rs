@@ -135,6 +135,36 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<(String, String, Vec<
     Ok((method, path, data[header_end..header_end + content_len].to_vec()))
 }
 
+fn property(name: &str) -> String {
+    std::process::Command::new("getprop").arg(name).output().ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
+fn platform_diagnostics() -> Value {
+    // File presence is diagnostic only; it does not prove effect loading or attachment.
+    let candidates = [
+        "/vendor/etc/audio_effects.xml",
+        "/odm/etc/audio_effects.xml",
+        "/system/etc/audio_effects.xml",
+        "/vendor/etc/audio_effects.conf",
+        "/odm/etc/audio_effects.conf",
+        "/system/etc/audio_effects.conf",
+    ];
+    let found: Vec<&str> = candidates.iter().copied()
+        .filter(|path| Path::new(path).is_file()).collect();
+    json!({
+        "android_sdk": property("ro.build.version.sdk"),
+        "cpu_abi": property("ro.product.cpu.abi"),
+        "hardware": property("ro.hardware"),
+        "audio_effect_config_files": found,
+        "legacy_adapter_shipped": false,
+        "integration_state": "not_integrated",
+        "diagnostic_note": "Audio policy file presence does not prove ABI compatibility, registration, attachment, or live processing."
+    })
+}
+
 fn status(app: &App) -> Value {
     let cfg = app.config.lock().unwrap();
     let active = cfg.profiles.get(&cfg.active_profile).cloned().unwrap_or(Profile { gain_db: 0.0, limiter_ceiling: 0.98 });
@@ -144,6 +174,7 @@ fn status(app: &App) -> Value {
         "dsp_core_shipped": true,
         "playback_hook_active": false,
         "playback_note": "Profile settings are saved locally; live Android playback processing is not connected in this build.",
+        "platform_diagnostics": platform_diagnostics(),
         "active_profile": cfg.active_profile,
         "gain_db": active.gain_db,
         "limiter_ceiling": active.limiter_ceiling,

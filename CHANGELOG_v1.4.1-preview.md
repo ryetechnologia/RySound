@@ -1,6 +1,7 @@
 # RySound Universal v1.4.1-preview
 
 ## Changes
+- Automatically retry the WebUI connection every five seconds while the service is offline.
 - Bound the Rust loopback HTTP service to a maximum of eight concurrent client handlers.
 - Return HTTP 503 when the local service is at its connection limit.
 - Keep the listener bound to 127.0.0.1; no LAN listener or external network dependency is introduced.

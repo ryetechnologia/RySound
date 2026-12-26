@@ -434,22 +434,6 @@ int32_t create_effect(const effect_uuid_t* uuid, int32_t, int32_t,
     return 0;
 }
 
-#if defined(EFFECT_LIBRARY_API_VERSION_3_1)
-// Android 16+ extends the library factory with a device-session entry point.
-// RySound is session/stream scoped, not device-session scoped; reject that
-// unsupported mode rather than silently ignoring the requested device.
-int32_t create_effect_3_1(const effect_uuid_t* uuid, int32_t session_id,
-                          int32_t io_id, int32_t device_id,
-                          effect_handle_t* handle) {
-    (void)device_id;
-    if (session_id == AUDIO_SESSION_DEVICE) {
-        if (handle) *handle = nullptr;
-        return -ENOSYS;
-    }
-    return create_effect(uuid, session_id, io_id, handle);
-}
-#endif
-
 int32_t release_effect(effect_handle_t handle) {
     auto* instance = module(handle);
     if (!instance) return -EINVAL;
@@ -471,18 +455,14 @@ extern "C" {
 __attribute__((visibility("default")))
 audio_effect_library_t AELI = {
     AUDIO_EFFECT_LIBRARY_TAG,
-#if defined(EFFECT_LIBRARY_API_VERSION_3_1)
-    EFFECT_LIBRARY_API_VERSION_3_1,
-#else
     EFFECT_LIBRARY_API_VERSION,
-#endif
     "RySound Universal Effect Library",
     "ryetechnologia",
     create_effect,
     release_effect,
     get_descriptor
 #if defined(EFFECT_LIBRARY_API_VERSION_3_1)
-    , create_effect_3_1
+    , nullptr // API 3.1 entry point is not advertised; retain the 3.0 factory ABI.
 #endif
 };
 }

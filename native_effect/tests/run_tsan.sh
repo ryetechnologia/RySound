@@ -3,6 +3,7 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 OUT="$ROOT/build/tsan-test"
 mkdir -p "$OUT"
+ulimit -c 0 || true
 
 # ThreadSanitizer checks the exact control-thread/audio-thread stress case in
 # test_host.cpp. Do not silently fall back: a sanitizer failure is actionable.

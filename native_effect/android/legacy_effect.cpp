@@ -186,8 +186,39 @@ int32_t effect_command(effect_handle_t self, uint32_t command,
             rysound_state_reset(&instance->dsp);
             return 0;
 
-        case EFFECT_CMD_SET_PARAM: // Not used by this adapter; proprietary commands below.
-            return -ENOSYS;
+        case EFFECT_CMD_SET_PARAM: {
+            // Standard legacy AudioEffect parameter packet:
+            // effect_param_t header + parameter bytes padded to 32-bit
+            // alignment + value bytes. Parameter IDs 1 and 2 are gain (dB)
+            // and limiter ceiling respectively.
+            if (!command_data || command_size < sizeof(effect_param_t))
+                return reply_status(reply_size, reply_data, -EINVAL);
+
+            const auto* param = static_cast<const effect_param_t*>(command_data);
+            if (param->psize != sizeof(uint32_t) || param->vsize != sizeof(float))
+                return reply_status(reply_size, reply_data, -EINVAL);
+
+            const size_t padded_param_size =
+                ((static_cast<size_t>(param->psize) + sizeof(uint32_t) - 1) /
+                 sizeof(uint32_t)) * sizeof(uint32_t);
+            const size_t required_size = sizeof(effect_param_t) +
+                                         padded_param_size + param->vsize;
+            if (required_size != command_size)
+                return reply_status(reply_size, reply_data, -EINVAL);
+
+            uint32_t parameter_id = 0;
+            float value = 0.0f;
+            std::memcpy(&parameter_id, param->data, sizeof(parameter_id));
+            std::memcpy(&value, param->data + padded_param_size, sizeof(value));
+
+            int32_t status = -EINVAL;
+            if (parameter_id == 1) {
+                status = rysound_state_set_gain(&instance->dsp, value);
+            } else if (parameter_id == 2) {
+                status = rysound_state_set_limiter(&instance->dsp, value);
+            }
+            return reply_status(reply_size, reply_data, status);
+        }
 
         case EFFECT_CMD_FIRST_PROPRIETARY + 1:
         case EFFECT_CMD_FIRST_PROPRIETARY + 2: {

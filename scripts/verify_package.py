@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Validate the produced RySound module archive before publishing CI artifacts."""
+"""Validate the RySound root-module ZIP before publishing an artifact."""
+import json
 import sys
 import zipfile
 
 required = {
-    "module.prop",
-    "customize.sh",
-    "service.sh",
-    "uninstall.sh",
-    "config/default.json",
-    "lib/sounduniversal_arm64.so",
-    "lib/sounduniversal_arm.so",
+    "module.prop", "customize.sh", "service.sh", "uninstall.sh",
+    "config/default.json", "webroot/index.html",
+    "bin/rysoundd_arm64", "bin/rysoundd_arm",
+    "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so",
     "META-INF/com/google/android/update-binary",
     "META-INF/com/google/android/updater-script",
 }
@@ -25,12 +23,19 @@ with zipfile.ZipFile(archive) as zf:
     if any(name.startswith("/") or ".." in name.split("/") for name in names):
         raise SystemExit("unsafe archive path detected")
     prop = zf.read("module.prop").decode("utf-8")
-    if "id=rysound_universal" not in prop:
-        raise SystemExit("module id mismatch")
+    if "id=rysound_universal" not in prop or "versionCode=1400" not in prop:
+        raise SystemExit("module metadata mismatch")
     for script in ("customize.sh", "service.sh", "uninstall.sh",
                    "META-INF/com/google/android/update-binary",
                    "META-INF/com/google/android/updater-script"):
         data = zf.read(script)
         if data.startswith(b"\xef\xbb\xbf") or b"\r\n" in data:
             raise SystemExit(f"invalid encoding or CRLF line endings: {script}")
-print(f"Package structure OK: {archive}")
+    for binary in ("bin/rysoundd_arm64", "bin/rysoundd_arm",
+                   "lib/sounduniversal_arm64.so", "lib/sounduniversal_arm.so"):
+        if not zf.read(binary).startswith(b"\x7fELF"):
+            raise SystemExit(f"not an ELF binary: {binary}")
+    json.loads(zf.read("config/default.json"))
+    if b"/api/status" not in zf.read("webroot/index.html"):
+        raise SystemExit("WebUI API integration missing")
+print(f"RySound module package validation: PASS ({archive})")

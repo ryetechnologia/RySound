@@ -1,4 +1,4 @@
-# RySound Universal — Rust WebUI preview v1.4.2
+# RySound Universal — Rust WebUI preview v1.4.3
 
 RySound is an Android root-manager module with a lightweight Rust HTTP control service and browser-based WebUI.
 

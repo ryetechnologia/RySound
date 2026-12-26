@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: Apache-2.0
+// Legacy Android AudioEffect adapter. Built only inside a matching AOSP/ROM tree.
+#include <hardware/audio_effect.h>
+#include <system/audio.h>
+
+#include "rysound/engine.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdint>
+#include <cstring>
+#include <new>
+#include <vector>
+
+namespace {
+constexpr uint32_t kMaxFrames = 8192;
+constexpr uint32_t kMaxChannels = 8;
+
+// RySound implementation UUID: 9e4d6b20-7c31-4a91-a4d8-5259534e4401
+constexpr effect_uuid_t kUuid = {
+    0x9e4d6b20, 0x7c31, 0x4a91, 0xa4d8,
+    {0x52, 0x59, 0x53, 0x4e, 0x44, 0x01}
+};
+
+const effect_descriptor_t kDescriptor = {
+    .type = kUuid,
+    .uuid = kUuid,
+    .apiVersion = EFFECT_CONTROL_API_VERSION,
+    .flags = EFFECT_FLAG_TYPE_INSERT | EFFECT_FLAG_INSERT_LAST |
+             EFFECT_FLAG_INPUT_DIRECT | EFFECT_FLAG_OUTPUT_DIRECT,
+    .cpuLoad = 5,
+    .memoryUsage = 256,
+    .name = "RySound Universal",
+    .implementor = "ryetechnologia"
+};
+
+struct EffectModule {
+    const effect_interface_s* itfe = nullptr;
+    effect_config_t config{};
+    bool configured = false;
+    bool enabled = false;
+    uint32_t channels = 0;
+    uint32_t format = 0;
+    std::vector<float> scratch;
+};
+
+EffectModule* module(effect_handle_t self) {
+    return self ? reinterpret_cast<EffectModule*>(self) : nullptr;
+}
+
+int32_t reply_status(uint32_t* replySize, void* replyData, int32_t status) {
+    if (!replySize || *replySize < sizeof(status) || !replyData) return -EINVAL;
+    std::memcpy(replyData, &status, sizeof(status));
+    *replySize = sizeof(status);
+    return 0;
+}
+
+int32_t effect_process(effect_handle_t self, audio_buffer_t* in, audio_buffer_t* out) {
+    auto* m = module(self);
+    if (!m || !m->enabled || !m->configured || !in || !out || !in->raw || !out->raw)
+        return -EINVAL;
+    const size_t frames = std::min(in->frameCount, out->frameCount);
+    if (!frames || frames > kMaxFrames || !m->channels || m->channels > kMaxChannels)
+        return -EINVAL;
+    const size_t samples = frames * m->channels;
+
+    if (m->format == AUDIO_FORMAT_PCM_FLOAT) {
+        if (in->raw != out->raw)
+            std::memmove(out->raw, in->raw, samples * sizeof(float));
+        return rysound_process(static_cast<float*>(out->raw),
+                               static_cast<uint32_t>(frames), m->channels);
+    }
+
+    if (m->format == AUDIO_FORMAT_PCM_16_BIT) {
+        if (samples > m->scratch.capacity()) return -EINVAL;
+        m->scratch.resize(samples); // capacity is reserved during SET_CONFIG
+        const auto* src = static_cast<const int16_t*>(in->raw);
+        auto* dst = static_cast<int16_t*>(out->raw);
+        for (size_t i = 0; i < samples; ++i)
+            m->scratch[i] = static_cast<float>(src[i]) / 32768.0f;
+        const int32_t status = rysound_process(m->scratch.data(),
+                                               static_cast<uint32_t>(frames), m->channels);
+        if (status != 0) return status;
+        for (size_t i = 0; i < samples; ++i) {
+            const float v = std::clamp(m->scratch[i], -1.0f, 0.9999695f);
+            dst[i] = static_cast<int16_t>(v * 32768.0f);
+        }
+        return 0;
+    }
+    return -ENOSYS;
+}
+
+int32_t effect_command(effect_handle_t self, uint32_t cmd, uint32_t cmdSize,
+                       void* cmdData, uint32_t* replySize, void* replyData) {
+    auto* m = module(self);
+    if (!m) return -EINVAL;
+    int32_t status = 0;
+    switch (cmd) {
+        case EFFECT_CMD_INIT:
+            rysound_reset();
+            m->enabled = false;
+            m->configured = false;
+            status = 0;
+            return reply_status(replySize, replyData, status);
+        case EFFECT_CMD_SET_CONFIG: {
+            if (!cmdData || cmdSize != sizeof(effect_config_t))
+                return -EINVAL;
+            const auto* cfg = static_cast<const effect_config_t*>(cmdData);
+            const uint32_t channels = static_cast<uint32_t>(
+                __builtin_popcount(cfg->inputCfg.channels));
+            const uint32_t outChannels = static_cast<uint32_t>(
+                __builtin_popcount(cfg->outputCfg.channels));
+            const uint32_t inFormat = cfg->inputCfg.format;
+            const uint32_t outFormat = cfg->outputCfg.format;
+            if (!channels || channels > kMaxChannels || channels != outChannels ||
+                inFormat != outFormat ||
+                (inFormat != AUDIO_FORMAT_PCM_FLOAT && inFormat != AUDIO_FORMAT_PCM_16_BIT) ||
+                cfg->inputCfg.samplingRate != cfg->outputCfg.samplingRate) {
+                status = -EINVAL;
+            } else {
+                try {
+                    m->scratch.clear();
+                    m->scratch.reserve(static_cast<size_t>(kMaxFrames) * channels);
+                    m->config = *cfg;
+                    m->channels = channels;
+                    m->format = inFormat;
+                    m->configured = true;
+                    status = 0;
+                } catch (const std::bad_alloc&) {
+                    status = -ENOMEM;
+                }
+            }
+            return reply_status(replySize, replyData, status);
+        }
+        case EFFECT_CMD_ENABLE:
+            if (!m->configured) status = -ENOSYS;
+            else m->enabled = true;
+            return reply_status(replySize, replyData, status);
+        case EFFECT_CMD_DISABLE:
+            m->enabled = false;
+            return reply_status(replySize, replyData, 0);
+        case EFFECT_CMD_RESET:
+            rysound_reset();
+            return 0;
+        default:
+            return -ENOSYS;
+    }
+}
+
+int32_t effect_get_descriptor(effect_handle_t self, effect_descriptor_t* desc) {
+    if (!module(self) || !desc) return -EINVAL;
+    *desc = kDescriptor;
+    return 0;
+}
+
+const effect_interface_s kInterface = {
+    .process = effect_process,
+    .command = effect_command,
+    .get_descriptor = effect_get_descriptor,
+    .process_reverse = nullptr
+};
+
+int32_t create_effect(const effect_uuid_t* uuid, int32_t, int32_t,
+                      effect_handle_t* handle) {
+    if (!uuid || !handle) return -EINVAL;
+    if (std::memcmp(uuid, &kUuid, sizeof(kUuid)) != 0) return -ENOENT;
+    auto* m = new (std::nothrow) EffectModule();
+    if (!m) return -ENOMEM;
+    m->itfe = &kInterface;
+    *handle = reinterpret_cast<effect_handle_t>(&m->itfe);
+    return 0;
+}
+
+int32_t release_effect(effect_handle_t handle) {
+    auto* m = module(handle);
+    if (!m) return -EINVAL;
+    delete m;
+    return 0;
+}
+
+int32_t get_descriptor(const effect_uuid_t* uuid, effect_descriptor_t* desc) {
+    if (!uuid || !desc) return -EINVAL;
+    if (std::memcmp(uuid, &kUuid, sizeof(kUuid)) != 0) return -ENOENT;
+    *desc = kDescriptor;
+    return 0;
+}
+} // namespace
+
+extern "C" {
+__attribute__((visibility("default")))
+audio_effect_library_t AELI = {
+    .tag = AUDIO_EFFECT_LIBRARY_TAG,
+    .version = EFFECT_LIBRARY_API_VERSION,
+    .name = "RySound Universal Effect Library",
+    .implementor = "ryetechnologia",
+    .create_effect = create_effect,
+    .release_effect = release_effect,
+    .get_descriptor = get_descriptor
+};
+}

@@ -1,21 +1,20 @@
 # RySound Universal — v1.3.1 Foundation
 
-This branch is a conservative foundation rebuild. It is not yet a working system-wide audio enhancer.
+This branch is an engineering foundation, not yet a validated universal audio-enhancement release.
 
-## Included
-- C++17 DSP core and exported C ABI.
-- Gain control, finite-value sanitization, and output ceiling.
-- ARM64 and ARMv7 Android NDK builds.
-- Root module metadata and non-invasive runtime staging.
-- Recovery/root-manager installer entrypoints.
-- Host DSP tests, shell syntax checks, archive structure validation, and SHA-256 output.
+## Implemented
+- C++17 DSP core with finite-value sanitization, bounded gain, and a soft-knee output ceiling.
+- ARM64 and ARMv7 Android NDK builds for the portable DSP core.
+- Host boundary tests, shell syntax checks, ZIP structure validation, and SHA-256 artifact generation.
+- A legacy Android AudioEffect adapter source with PCM_FLOAT / PCM_16_BIT processing and proprietary gain/limiter parameter commands.
+- An AOSP Soong build recipe and an audio_effects.xml registration fragment.
 
-## Important limitation
-The service only stages the native library under `/data/adb/rysound/lib`. No Android AudioEffect is registered, no AudioFlinger/HAL hook is installed, and playback is not modified. The WebUI is a static preview, not a connected control surface.
+## Runtime status
+The root module currently stages the portable DSP core under `/data/adb/rysound/lib`. It does not register the AudioEffect library with a device's audio framework. The legacy adapter is source-only until compiled against the target ROM's platform headers and integrated with that device's effect configuration. Therefore normal playback is not yet modified by the current module ZIP.
 
-The installer entrypoint uses Magisk's module installer interface. Compatibility with KernelSU/APatch recovery flows still requires separate validation; install only through a root manager that explicitly accepts the package format. This package is a development foundation and should not be treated as a functional audio enhancement release.
+The WebUI remains a visual preview; no connected Rust control service or native launcher APK is included. AIDL effect-provider integration remains deliberately deferred to the final engineering stage.
 
-## Tests
+## Verification
 ```sh
 sh native_effect/tests/run_host.sh
 sh -n customize.sh
@@ -24,13 +23,16 @@ sh -n uninstall.sh
 python3 scripts/verify_package.py path/to/module.zip
 ```
 
-## Safety
-No vendor/system partitions, audio policy, SELinux policy, boot images, or user audio settings are modified. Uninstall removes only `/data/adb/rysound`.
+The GitHub Actions NDK job validates the portable core and package structure. It does not compile the platform-only AudioEffect adapter.
 
-## Remaining engineering gates
-1. Android AudioEffect integration with version-specific interfaces and routing.
-2. Real connected control service and profile persistence.
-3. Native launcher APK.
-4. Rust control backend / WebUI replacement, once the control protocol is stable.
-5. Physical-device testing across Android versions and vendor HALs.
-6. AIDL integration as the final stage after legacy/HIDL paths and device matrix validation.
+## Platform safety
+Do not replace a device's `/vendor/etc/audio_effects.xml` with the supplied fragment. Vendor effect configuration and library search paths differ by ROM/device. No vendor/system partition, audio policy, SELinux policy, boot image, or user audio settings are changed by the current module service.
+
+## Remaining release gates
+1. Compile the legacy adapter against each target ROM's actual platform headers and validate ABI loading.
+2. Integrate registration without overwriting vendor effect configuration.
+3. Connect per-profile persistence and a control service.
+4. Build the native launcher APK.
+5. Replace the preview UI with the final Rust-backed interface/control transport.
+6. Run real playback, routing, latency, and stability tests on supported devices.
+7. Add AIDL provider support as the final integration stage.

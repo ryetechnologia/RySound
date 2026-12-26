@@ -44,7 +44,7 @@ def make_archive(path, mutate=None):
         "lib/effect_rysound_arm64.so": b"\x7fELFarm64",
         "lib/effect_rysound_arm.so": b"\x7fELFarm",
         "tools/collect_audio_device_diagnostics.sh": b"#!/system/bin/sh\n",
-        "scripts/register_audio_effects.py": b"def merge(source, library):\\n audio_effects_conf",
+        "scripts/register_audio_effects.py": b"def merge(source, library):\n audio_effects_conf",
         "system/vendor/lib64/soundfx/libeffect_rysound.so": b"\x7fELFarm64",
         "system/vendor/lib/soundfx/libeffect_rysound.so": b"\x7fELFarm",
     }

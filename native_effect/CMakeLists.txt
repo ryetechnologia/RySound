@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.18)
+project(rysound_engine LANGUAGES CXX)
+add_library(sounduniversal SHARED src/engine.cpp)
+target_compile_features(sounduniversal PRIVATE cxx_std_17)
+target_compile_options(sounduniversal PRIVATE -O2 -fvisibility=hidden -Wall -Wextra -Werror)
+target_include_directories(sounduniversal PUBLIC include)
+set_target_properties(sounduniversal PROPERTIES OUTPUT_NAME sounduniversal)

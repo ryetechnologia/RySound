@@ -1,37 +1,75 @@
-name: build-native
-on: { workflow_dispatch: {}, push: { paths: ["native_effect/**", "config/**", "dev/**", "webroot/**"] } }
+name: build-rysound-validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, rebuild-foundation-v1.3.0]
+    paths:
+      - "native_effect/**"
+      - "rust-control/**"
+      - "webroot/**"
+      - "config/**"
+      - "module.prop"
+      - "customize.sh"
+      - "service.sh"
+      - "uninstall.sh"
+      - "scripts/**"
+      - ".github/workflows/build-native.yml"
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install numpy scipy
-      - name: Host tests (real engine source)
+      - name: Host DSP tests
+        run: sh native_effect/tests/run_host.sh
+      - name: Validate legacy AudioEffect adapter structure
+        run: python3 native_effect/tests/check_adapter.py
+      - name: Validate Rust control and UI contract
+        run: python3 rust-control/tests/config_validation.py
+      - name: Validate shell scripts
         run: |
-          node native_effect/tests/test_catalog.js
-          python3 native_effect/tests/test_presets_dsp.py
-          node native_effect/tests/test_webui_flow.js
-          sh native_effect/tests/test_shell.sh
-          sh native_effect/tests/run_host_stress.sh
-          sh native_effect/tests/run_abi.sh
-      - name: Build ARM libraries with the NDK preinstalled on the runner
+          sh -n customize.sh
+          sh -n native_effect/build_aosp_adapter.sh
+          sh -n service.sh
+          sh -n uninstall.sh
+      - name: Rust host unit tests
+        run: cargo test --manifest-path rust-control/Cargo.toml
+      - name: Rust daemon HTTP smoke test
         run: |
-          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
-          sh native_effect/build_android.sh
+          cargo build --manifest-path rust-control/Cargo.toml --bin rysoundd
+          python3 scripts/smoke_control.py rust-control/target/debug/rysoundd webroot
+      - name: Install Android NDK
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Build Android DSP libraries
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: sh native_effect/build_android.sh
+      - name: Build Rust control daemons
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android23-clang" cargo build --manifest-path rust-control/Cargo.toml --release --target aarch64-linux-android
+          CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK_BIN/armv7a-linux-androideabi23-clang" cargo build --manifest-path rust-control/Cargo.toml --release --target armv7-linux-androideabi
+      - name: Assemble and validate module ZIP
+        run: |
+          mkdir -p lib bin dist
+          cp native_effect/build/arm64-v8a/libsounduniversal.so lib/sounduniversal_arm64.so
+          cp native_effect/build/armeabi-v7a/libsounduniversal.so lib/sounduniversal_arm.so
+          cp rust-control/target/aarch64-linux-android/release/rysoundd bin/rysoundd_arm64
+          cp rust-control/target/armv7-linux-androideabi/release/rysoundd bin/rysoundd_arm
+          chmod 0755 bin/rysoundd_arm64 bin/rysoundd_arm
+          zip -r9 dist/RySound_Universal_v1.4.2-preview.zip module.prop customize.sh service.sh uninstall.sh lib bin config webroot
+          python3 scripts/verify_package.py dist/RySound_Universal_v1.4.2-preview.zip
+          python3 scripts/check_android_elf.py bin/rysoundd_arm64 lib/sounduniversal_arm64.so bin/rysoundd_arm lib/sounduniversal_arm.so
+          sha256sum dist/RySound_Universal_v1.4.2-preview.zip > dist/RySound_Universal_v1.4.2-preview.zip.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: rysound-native-gen2
-          path: |
-            native_effect/build/libsounduniversal.so
-            native_effect/build/libsounduniversal_arm.so
-      - name: Assemble flashable module ZIP
-        run: |
-          zip -r9 RySound_Universal_v1.2.1.zip . \
-            -x '.git/*' '.github/*' 'dev/*' 'native_effect/tests/*' 'native_effect/build/cmake-*' '*__pycache__*' '*.zip'
-          sha256sum RySound_Universal_v1.2.1.zip > RySound_Universal_v1.2.1.zip.sha256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RySound-flashable-v1.2.1
-          path: RySound_Universal_v1.2.1.zip*
+          name: RySound-Universal-v1.4.2-preview
+          path: dist/*

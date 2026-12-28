@@ -1,2 +1,58 @@
-# RySound
-update 
+# RySound Universal — Rust WebUI preview v1.4.2
+
+RySound is an Android root-manager module with a lightweight Rust HTTP control service and browser-based WebUI.
+
+## Included
+- Rust control daemon for ARM64 and ARMv7 Android.
+- Loopback-only HTTP listener at `127.0.0.1:8765`, with an eight-client concurrency ceiling.
+- WebUI with four profiles, preamp gain, limiter ceiling, service status, and persistent settings.
+- Portable DSP core for Android ARM64 and ARMv7, with bounded gain, finite-value sanitization, and a soft-knee limiter.
+- Legacy AudioEffect adapter source and AOSP build target, kept separate from the generic root ZIP because its ABI must match the target ROM.
+- Root-manager installer scripts and package validation.
+
+## Playback integration status
+
+The packaged DSP core is a standalone shared library. The Rust control daemon and Android audio server are separate processes, so changing the daemon's copy of DSP parameters does **not** change the audio server's copy. The previous file-based bridge was removed because access and SELinux labeling under `/data/misc/audio` cannot be assumed safe or portable.
+
+Therefore, the WebUI currently saves profile settings but does not alter live Android playback. The legacy adapter can process audio when built against matching platform headers and registered/attached by the ROM's audio-effects policy, but this adapter is not included as a prebuilt in the generic module ZIP.
+
+## Open the WebUI
+
+After installing and enabling the module through Magisk, KernelSU, KernelSU-Next, or APatch manager, open:
+
+`http://127.0.0.1:8765`
+
+The service is loopback-only and is not exposed to Wi-Fi/LAN clients. This is a root-manager module ZIP, not a recovery-flash ZIP. It contains no Android APK or native launcher.
+
+## Build the legacy adapter
+
+Place this repository inside an initialized AOSP/ROM source tree matching the target device, source `build/envsetup.sh`, run `lunch`, then execute:
+
+```sh
+sh path/to/RySound/native_effect/build_aosp_adapter.sh
+```
+
+The build uses `native_effect/Android.mk` and the platform headers from that exact ROM tree. Do not copy the resulting library to vendor partitions or alter the device's active `audio_effects.xml` without validating ABI, schema, library search path, and SELinux policy.
+
+## Tests
+
+```sh
+sh native_effect/tests/run_host.sh
+python3 native_effect/tests/check_adapter.py
+python3 rust-control/tests/config_validation.py
+cargo build --manifest-path rust-control/Cargo.toml --bin rysoundd
+python3 scripts/smoke_control.py rust-control/target/debug/rysoundd webroot
+sh -n customize.sh
+sh -n service.sh
+sh -n uninstall.sh
+python3 scripts/verify_package.py path/to/module.zip
+```
+
+CI builds the portable DSP core and Rust daemons for ARM64 and ARMv7, then validates and packages the root module. Structural adapter checks are not a substitute for a platform compile or device playback test.
+
+## Remaining release gates
+
+1. Build the legacy adapter against the exact target ROM's platform headers.
+2. Register and attach the effect using that ROM's audio-effects schema.
+3. Validate real playback, routing, latency, stability, and SELinux behavior on the device.
+4. Implement AIDL effect-provider support as the final integration phase.

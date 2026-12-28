@@ -1,0 +1,6 @@
+id=rysound_universal
+name=RySound Universal
+version=1.4.3-preview
+versionCode=1403
+author=ryetechnologia
+description=Rust WebUI, portable DSP, ARM64/ARMv7 AudioEffect adapter; ROM registration and SELinux-validated playback integration remain device-gated.

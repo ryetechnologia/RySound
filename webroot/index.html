@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111820"><title>RySound · Control</title>
+<style>
+:root{color-scheme:dark;font:14px/1.5 Inter,system-ui,sans-serif;background:#0d1319;color:#e7edf2;--panel:#151f28;--line:#293743;--muted:#91a0ad;--accent:#a8dfc9;--warn:#f0c879}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#233b3d 0,transparent 42%),#0d1319}
+main{width:min(760px,100%);margin:auto;padding:30px 18px 48px}.top{display:flex;align-items:center;gap:13px;margin:0 0 25px}.mark{width:42px;height:42px;border-radius:12px;background:var(--accent);color:#10221b;display:grid;place-items:center;font-weight:850;letter-spacing:-1px}.brand{font-size:19px;font-weight:750;letter-spacing:-.4px}.sub,.muted{color:var(--muted);font-size:12px}.status{margin-left:auto;border:1px solid var(--line);border-radius:99px;padding:5px 10px;font-size:11px;color:var(--muted)}.status.ok{color:var(--accent);border-color:#416658}.status.warn{color:var(--warn);border-color:#695632}
+.panel{background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid var(--line);border-radius:15px;padding:20px;margin:13px 0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:20px;margin:0 0 4px;letter-spacing:-.5px}h2{font-size:15px;margin:0;font-weight:700}.desc{color:var(--muted);font-size:12px;margin:4px 0 18px}.field{margin:18px 0}.field-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.field label{color:#cbd5dc;font-size:13px}.value{font-variant-numeric:tabular-nums;color:var(--accent);font-size:12px}select,input{font:inherit}select{width:100%;padding:11px 12px;color:#e7edf2;background:#0f171e;border:1px solid var(--line);border-radius:9px;outline:none}input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}.scale{display:flex;justify-content:space-between;color:#72818d;font-size:10px;margin-top:4px}.btn{border:0;border-radius:9px;background:var(--accent);color:#10221b;font-weight:750;padding:11px 16px;cursor:pointer}.btn:disabled{opacity:.55;cursor:wait}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.message{font-size:12px;color:var(--muted);min-height:18px;margin:12px 0 0}.notice{border-left:3px solid var(--warn);padding:10px 12px;background:#29251b;color:#d9c99e;border-radius:0 8px 8px 0;font-size:12px;line-height:1.55;margin-top:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:#101820;border:1px solid var(--line);border-radius:10px;padding:12px}.stat strong{display:block;font-size:13px;margin-bottom:2px}.footer{font-size:11px;color:#71808c;text-align:center;margin-top:24px}
+@media(max-width:520px){main{padding:22px 14px 36px}.panel{padding:16px}.grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body><main>
+<header class="top"><div class="mark">RY</div><div><div class="brand">RySound</div><div class="sub">Rust-powered audio control</div></div><span id="connection" class="status">CONNECTING</span></header>
+<section class="panel">
+<div class="panel-head"><h1>Quick Controls</h1><span class="muted">RUST SERVICE</span></div>
+<p class="desc">Local control panel · settings are stored on this device</p>
+<div class="field"><div class="field-head"><label for="profile">Active profile</label></div>
+<select id="profile"><option value="neutral">Neutral</option><option value="punch">Punch</option><option value="night">Night</option><option value="headroom">Headroom</option></select></div>
+<div class="field"><div class="field-head"><label for="gain">Preamp gain</label><output class="value" id="gainValue">0.0 dB</output></div>
+<input id="gain" type="range" min="-24" max="12" step="0.5" value="0"><div class="scale"><span>−24 dB</span><span>+12 dB</span></div></div>
+<div class="field"><div class="field-head"><label for="ceiling">Limiter ceiling</label><output class="value" id="ceilingValue">0.98</output></div>
+<input id="ceiling" type="range" min="0.05" max="1" step="0.01" value="0.98"><div class="scale"><span>0.05</span><span>1.00</span></div></div>
+<div class="row"><button class="btn" id="apply">Apply settings</button><span class="muted" id="saveState">Not yet applied</span></div>
+<p class="message" id="message" role="status"></p>
+</section>
+<section class="panel"><div class="panel-head"><h2>Platform compatibility</h2><span id="compatStatus" class="status warn">NOT INTEGRATED</span></div>
+<div class="grid" style="margin-top:14px"><div class="stat"><strong id="platformState">—</strong><span class="muted">Android / device ABI</span></div><div class="stat"><strong id="configState">—</strong><span class="muted">Audio policy files found</span></div></div>
+<p class="message" id="compatNote">Platform details are diagnostic only; they do not confirm an active playback effect.</p></section>
+<section class="panel"><div class="panel-head"><h2>Engine status</h2><span id="engineStatus" class="status">CHECKING</span></div>
+<div class="grid" style="margin-top:14px"><div class="stat"><strong id="serviceState">—</strong><span class="muted">Rust control service</span></div><div class="stat"><strong id="libraryState">—</strong><span class="muted">DSP core package</span></div></div>
+<div class="notice" id="hookNote">Audio playback hook is not active.</div>
+</section>
+<div class="footer">RySound Universal · ryetechnologia</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const API_BASE="http://127.0.0.1:8765";
+let profiles={};
+let controlChannel="unavailable";
+function showValues(){ $('gainValue').textContent=Number($('gain').value).toFixed(1)+' dB';$('ceilingValue').textContent=Number($('ceiling').value).toFixed(2); }
+function loadProfile(name){const p=profiles[name];if(!p)return;$('gain').value=p.gain_db;$('ceiling').value=p.limiter_ceiling;showValues();}
+$('gain').addEventListener('input',showValues);$('ceiling').addEventListener('input',showValues);
+$('profile').addEventListener('change',e=>loadProfile(e.target.value));
+async function refresh(){try{const r=await fetch(API_BASE+'/api/status',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const s=await r.json();profiles=s.profiles||{};controlChannel=s.control_channel||'unavailable';$('connection').textContent='CONNECTED';$('connection').className='status ok';$('serviceState').textContent=s.service||'Unknown';$('libraryState').textContent=s.dsp_core_shipped?'Included in module':'Unknown';$('engineStatus').textContent=s.dsp_core_shipped?'CORE INCLUDED':'CORE MISSING';$('engineStatus').className='status '+(s.dsp_core_shipped?'ok':'warn');$('hookNote').textContent=(s.playback_note||'Playback is not active until the device audio effect is registered.');$('saveState').textContent=s.settings_applied_to_dsp?'Applied to DSP':'Stored only · DSP disconnected';const p=s.platform_diagnostics||{};$('platformState').textContent=(p.android_sdk?'Android '+p.android_sdk:'Android unknown')+' · '+(p.cpu_abi||'ABI unknown');$('configState').textContent=Array.isArray(p.audio_effect_config_files)?String(p.audio_effect_config_files.length)+' found':'Unknown';$('compatStatus').textContent=p.integration_state==='active'?'ACTIVE':'NOT INTEGRATED';$('compatStatus').className='status warn';$('compatNote').textContent=(p.diagnostic_note||'No platform diagnostic data.');$('profile').value=s.active_profile||'neutral';loadProfile($('profile').value);}catch(e){$('connection').textContent='OFFLINE';$('connection').className='status warn';$('message').textContent='Rust service is not reachable. Check module status and port 8765.';}}
+$('apply').addEventListener('click',async()=>{const b=$('apply');b.disabled=true;$('saveState').textContent='Saving…';$('message').textContent='';try{const payload={profile:$('profile').value,gain_db:Number($('gain').value),limiter_ceiling:Number($('ceiling').value)};const r=await fetch(API_BASE+'/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'Save failed');profiles[payload.profile]={gain_db:payload.gain_db,limiter_ceiling:payload.limiter_ceiling};$('saveState').textContent=data.applied?'Applied to DSP':(data.saved?'Stored only · DSP disconnected':'Save failed');$('message').textContent=data.message||'Settings updated.'; }catch(e){$('saveState').textContent='Not saved';$('message').textContent=e.message;}finally{b.disabled=false;}});
+showValues();refresh();setInterval(()=>{if(!$('connection').classList.contains('ok'))refresh();},5000);
+</script></body></html>
